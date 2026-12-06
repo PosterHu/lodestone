@@ -16,7 +16,7 @@ param(
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 Add-Type -AssemblyName System.Drawing
 
-$asm = [System.Reflection.Assembly]::LoadFrom($Exe)
+$asm = [System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($Exe))
 $type = $asm.GetType("Lodestone.UI.MainWindow")
 if (-not $type) { "TYPE_NOT_FOUND"; exit 1 }
 

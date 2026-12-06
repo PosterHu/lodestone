@@ -14,11 +14,11 @@ $onResolve = [System.ResolveEventHandler]{
     param($s, $e)
     $name = ([System.Reflection.AssemblyName]$e.Name).Name
     $candidate = [System.IO.Path]::Combine($dir, $name + ".dll")
-    if (Test-Path $candidate) { return [System.Reflection.Assembly]::LoadFrom($candidate) }
+    if (Test-Path $candidate) { return [System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($candidate)) }
     return $null
 }
 [System.AppDomain]::CurrentDomain.add_AssemblyResolve($onResolve)
-$asm = [System.Reflection.Assembly]::LoadFrom($Exe)
+$asm = [System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($Exe))
 $t = $asm.GetType("Lodestone.UI.LauncherConfig")
 if (-not $t) { "TYPE_NOT_FOUND"; exit 1 }
 

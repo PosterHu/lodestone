@@ -13,7 +13,25 @@ param(
 # needs neither focus nor a visible desktop.
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 
-$asm = [System.Reflection.Assembly]::LoadFrom($Exe)
+New-Item -ItemType Directory -Force -Path (Split-Path $Out) | Out-Null
+
+# The exe embeds Lodestone.Core as a resource. Loading by bytes avoids the
+# 0x80131515 remote-path refusal, and the resolve handler serves Core to the
+# CLR when MainWindow's constructor needs it.
+$corePath = Join-Path (Split-Path $Exe) "Lodestone.Core.dll"
+$coreAsm = $null
+if (Test-Path $corePath) {
+    $coreAsm = [System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($corePath))
+}
+$asm = [System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($Exe))
+$resolveHandler = [ResolveEventHandler] {
+    param($sender, $e)
+    $name = (New-Object System.Reflection.AssemblyName($e.Name)).Name
+    if ($name -eq "Lodestone.Core" -and $script:coreAsm) { return $script:coreAsm }
+    return $null
+}
+[AppDomain]::CurrentDomain.add_AssemblyResolve($resolveHandler)
+
 $type = $asm.GetType("Lodestone.UI.MainWindow")
 if (-not $type) { "TYPE_NOT_FOUND"; exit 1 }
 
