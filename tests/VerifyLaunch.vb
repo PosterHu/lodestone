@@ -412,6 +412,45 @@ Module VerifyLaunch
             Console.WriteLine("  [diag]   " & rt.Path & " major=" & rt.MajorVersion & " usable=" & rt.IsUsable())
             If rt.IsUsable() Then Return rt.ExePath
         Next
+
+        ' Last resort: the launcher's own provisioned runtimes live under the
+        ' working tree's runtime/ folder. Without this the whole command-building
+        ' section fails on a machine that only has launcher-managed Java, which
+        ' is exactly the setup this project targets.
+        Dim home2 = FindProvisionedRuntime()
+        If home2 <> "" Then
+            Console.WriteLine("  [diag] provisioned runtime: " & home2)
+            Return home2
+        End If
+
+        Return ""
+    End Function
+
+    ''' <summary>Walks up from the test binary looking for runtime/java-*/bin/java.exe.</summary>
+    Private Function FindProvisionedRuntime() As String
+        Dim dir = Path.GetDirectoryName(Reflection.Assembly.GetExecutingAssembly().Location)
+        For level = 0 To 6
+            If String.IsNullOrEmpty(dir) Then Exit For
+            Dim runtimeRoot = Path.Combine(dir, "runtime")
+            If Directory.Exists(runtimeRoot) Then
+                Dim best = ""
+                Dim bestMajor = -1
+                For Each folder In Directory.GetDirectories(runtimeRoot, "java-*")
+                    Dim exe = Path.Combine(folder, "bin", "java.exe")
+                    If Not File.Exists(exe) Then Continue For
+                    ' Prefer the newest runtime: the modern-version fixtures need 17+.
+                    Dim n As Integer
+                    Dim tag = Path.GetFileName(folder).Substring(5)
+                    If Not Integer.TryParse(tag, n) Then n = 0
+                    If n > bestMajor Then
+                        bestMajor = n
+                        best = exe
+                    End If
+                Next
+                If best <> "" Then Return best
+            End If
+            dir = Path.GetDirectoryName(dir)
+        Next
         Return ""
     End Function
 

@@ -48,3 +48,6 @@ local-secrets/*
 
 # Offscreen UI renders (session artifacts)
 _shots/
+
+# Throwaway drivers used for one-off manual checks
+_probe/

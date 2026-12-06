@@ -231,6 +231,52 @@ Namespace Modpacks
                     plan.Files.Add(item)
                 Next
             End If
+
+            ' The overrides/ folder is never listed in index.json: it holds the
+            ' pack's own files (configs, resource packs, scripts) that ship inside
+            ' the archive. Reading only the "files" array silently dropped every
+            ' one of them, so a real 51-file pack installed its mods but none of
+            ' its settings.
+            plan.OverridesPrefix = "overrides"
+            CollectOverrides(archive, plan, "overrides/")
+        End Sub
+
+        ''' <summary>
+        ''' Records every file under <paramref name="prefix"/> as a bundled entry.
+        '''
+        ''' IsRemote stays False so the installer extracts these from the archive
+        ''' instead of downloading them. Directory entries are skipped: extracting
+        ''' them would only create empty folders.
+        ''' </summary>
+        Private Shared Sub CollectOverrides(archive As ZipArchive, plan As ModpackPlan, prefix As String)
+            For Each e In archive.Entries
+                Dim full = e.FullName.Replace("\"c, "/"c)
+                If Not full.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) Then Continue For
+                If full.EndsWith("/", StringComparison.Ordinal) Then Continue For
+
+                ' Strip the prefix: the installer writes RelativePath under the
+                ' game root, so "overrides/config/a.json" becomes "config/a.json".
+                Dim rel = full.Substring(prefix.Length)
+                If rel.Length = 0 Then Continue For
+
+                ' index.json wins when it lists the same path, because it carries
+                ' the hashes a download needs.
+                Dim exists = False
+                For Each existing In plan.Files
+                    If String.Equals(existing.RelativePath, rel, StringComparison.OrdinalIgnoreCase) Then
+                        exists = True
+                        Exit For
+                    End If
+                Next
+                If exists Then Continue For
+
+                plan.Files.Add(New ModpackFile With {
+                    .RelativePath = rel,
+                    .FileName = Path.GetFileName(rel),
+                    .Size = e.Length,
+                    .IsRemote = False
+                })
+            Next
         End Sub
 
         ''' <summary>CurseForge: projectID/fileID pairs resolved through the CDN URL scheme.</summary>
@@ -300,6 +346,14 @@ Namespace Modpacks
             If plan.Files.Count > 0 Then
                 plan.Warnings.Add("CurseForge 文件需要通过 API 解析文件名，安装时会逐个查询")
             End If
+
+            ' CurseForge keeps bundled files under the folder named by the
+            ' manifest's "overrides" field (usually "overrides"). Without this
+            ' every config and resource pack in the pack was dropped.
+            Dim overrideFolder = JsonAccess.StrPath(node, "overrides")
+            If String.IsNullOrWhiteSpace(overrideFolder) Then overrideFolder = "overrides"
+            plan.OverridesPrefix = overrideFolder
+            CollectOverrides(archive, plan, overrideFolder.TrimEnd("/"c) & "/")
         End Sub
 
         ''' <summary>MultiMC/Prism: mmc-pack.json declares components; jar mods are in the archive.</summary>
@@ -372,6 +426,11 @@ Namespace Modpacks
                     If Not String.IsNullOrEmpty(item.Url) Then plan.Files.Add(item)
                 Next
             End If
+
+            ' HMCL packs keep configs and resource packs in the archive; only the
+            ' "files" array was read, so they never reached the instance.
+            plan.OverridesPrefix = "overrides"
+            CollectOverrides(archive, plan, "overrides/")
         End Sub
 
         ''' <summary>ATLauncher: instance.json in a fairly loose schema.</summary>

@@ -3,6 +3,7 @@ Imports System.Collections.Generic
 Imports System.IO
 Imports System.IO.Compression
 Imports System.Text
+Imports System.Threading
 Imports Lodestone.Core
 Imports Lodestone.Instances
 Imports Lodestone.Modpacks
@@ -50,6 +51,13 @@ Module VerifyExport
             TestOverwriteAndCleanup()
             TestDisabledMods()
             TestOverridesSelection()
+            Try
+                TestOverridesImport()
+                TestCustomOverridesFolder()
+            Catch ex As Exception
+                _fail += 1
+                Console.WriteLine("  [FAIL] overrides 用例抛出：" & ex.GetType().FullName & " / " & ex.Message)
+            End Try
         Finally
             Try
                 Directory.Delete(_root, True)
@@ -364,6 +372,86 @@ Module VerifyExport
     End Sub
 
     ' ---------------------------------------------------------------
+
+    ''' <summary>
+    ''' A pack whose files live under "overrides/" must actually land on disk.
+    '''
+    ''' This is the regression that a real third-party pack exposed: the reader
+    ''' collected the override entries but never recorded their prefix, so the
+    ''' installer looked for "config/x.json" instead of "overrides/config/x.json"
+    ''' and reported every single bundled file as missing from the archive.
+    ''' </summary>
+    Sub TestOverridesImport()
+        Console.WriteLine()
+        Console.WriteLine("-- overrides import --")
+
+        Dim packPath = Path.Combine(_root, "ovr.mrpack")
+        Using zip = ZipFile.Open(packPath, ZipArchiveMode.Create)
+            AddText(zip, "modrinth.index.json",
+                    "{""formatVersion"":1,""name"":""Over"",""versionId"":""1.0.0""," &
+                    """dependencies"":{""minecraft"":""1.20.1""},""files"":[]}")
+            AddText(zip, "overrides/config/deep/nested.toml", "nested=true")
+            AddText(zip, "overrides/config/flat.json", "{""a"":1}")
+            AddText(zip, "overrides/resourcepacks/pack.zip", "PK-fake")
+            AddText(zip, "overrides/shaderpacks/s.zip", "PK-shader")
+        End Using
+
+        Dim plan = New ModpackReader().Read(packPath)
+        Check("读到 overrides 条目", plan.FileCount = 4, "files=" & plan.FileCount)
+        Check("记录了 overrides 前缀", plan.OverridesPrefix = "overrides", "[" & plan.OverridesPrefix & "]")
+
+        Dim target = Path.Combine(_root, "over-installed")
+        Dim report = New ModpackInstaller().Install(plan, target, CancellationToken.None)
+        Check("安装成功", report.Success, report.Message)
+        Check("没有缺失项", report.FailedItems.Count = 0,
+              String.Join("; ", report.FailedItems.ToArray()))
+
+        Check("扁平配置落盘", File.Exists(Path.Combine(target, "config", "flat.json")))
+        Check("嵌套配置落盘", File.Exists(Path.Combine(target, "config", "deep", "nested.toml")))
+        Check("资源包落盘", File.Exists(Path.Combine(target, "resourcepacks", "pack.zip")))
+        Check("光影包落盘", File.Exists(Path.Combine(target, "shaderpacks", "s.zip")))
+
+        ' The override folder name must not leak into the game root.
+        Check("未生成 overrides 目录", Not Directory.Exists(Path.Combine(target, "overrides")))
+
+        ' Content, not just presence: a mis-mapped entry could copy the wrong file.
+        Check("内容正确", File.ReadAllText(Path.Combine(target, "config", "flat.json")) = "{""a"":1}")
+    End Sub
+
+    ''' <summary>
+    ''' CurseForge-style manifests name their override folder in the manifest, so
+    ''' the reader must honour it instead of assuming "overrides".
+    ''' </summary>
+    Sub TestCustomOverridesFolder()
+        Console.WriteLine()
+        Console.WriteLine("-- custom overrides folder --")
+
+        Dim packPath = Path.Combine(_root, "cf.mrpack")
+        Using zip = ZipFile.Open(packPath, ZipArchiveMode.Create)
+            AddText(zip, "manifest.json",
+                    "{""manifestType"":""minecraftModpack"",""manifestVersion"":1," &
+                    """name"":""CF"",""version"":""2.0"",""overrides"":""customdir""," &
+                    """minecraft"":{""version"":""1.19.2"",""modLoaders"":[]},""files"":[]}")
+            AddText(zip, "customdir/config/thing.cfg", "thing=1")
+        End Using
+
+        Dim plan = New ModpackReader().Read(packPath)
+        Check("使用清单里的前缀", plan.OverridesPrefix = "customdir", "[" & plan.OverridesPrefix & "]")
+
+        Dim target = Path.Combine(_root, "cf-installed")
+        Dim report = New ModpackInstaller().Install(plan, target, CancellationToken.None)
+        Check("自定义前缀安装成功", report.Success, report.Message)
+        Check("自定义前缀文件落盘", File.Exists(Path.Combine(target, "config", "thing.cfg")))
+    End Sub
+
+    Private Sub AddText(zip As ZipArchive, name As String, text As String)
+        Dim entry = zip.CreateEntry(name)
+        Using s = entry.Open()
+            Using w As New StreamWriter(s, New UTF8Encoding(False))
+                w.Write(text)
+            End Using
+        End Using
+    End Sub
 
     Private Function ReadEntry(zip As ZipArchive, name As String) As String
         Dim entry = zip.GetEntry(name)

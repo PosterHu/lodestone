@@ -179,6 +179,15 @@ Namespace Modpacks
                 Next
             End If
 
+            ' Last resort: most packs put bundled files under "overrides/", and a
+            ' reader that forgot to set OverridesPrefix would otherwise report
+            ' every one of them as missing.
+            Dim fallback = "overrides/" & wanted
+            For Each e In archive.Entries
+                Dim full = e.FullName.Replace("\"c, "/"c)
+                If String.Equals(full, fallback, StringComparison.OrdinalIgnoreCase) Then Return e
+            Next
+
             Return Nothing
         End Function
 
