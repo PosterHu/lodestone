@@ -70,6 +70,7 @@
     <Compile Include="src\Installer\OptiFineInstaller.vb" />
     <Compile Include="src\Modpacks\ModpackReader.vb" />
     <Compile Include="src\Modpacks\ModpackInstaller.vb" />
+    <Compile Include="src\Modpacks\ModpackExporter.vb" />
     <Compile Include="src\Mods\ModrinthClient.vb" />
     <Compile Include="src\Mods\ModInstaller.vb" />
     <Compile Include="src\Mods\LocalModService.vb" />

@@ -25,8 +25,8 @@ $win.UpdateLayout()
 # Select by index, not by header text: a .ps1 saved without a BOM is read as
 # ANSI by PowerShell 5.1, so a Chinese literal parameter arrives mangled and
 # matches nothing even though the tab is present.
-$tabs = $win.FindName("MainTabs")
-if (-not $tabs) { "MAINTABS_NOT_FOUND"; exit 1 }
+$tabs = $win.FindName("DownloadTabs")
+if (-not $tabs) { "DOWNLOADTABS_NOT_FOUND"; exit 1 }
 
 if ($TabIndex -lt 0 -or $TabIndex -ge $tabs.Items.Count) {
     "TAB_INDEX_OUT_OF_RANGE count=" + $tabs.Items.Count

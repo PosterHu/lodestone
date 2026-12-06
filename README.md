@@ -26,6 +26,11 @@ the executable as an embedded resource.
 - Modrinth search, version listing filtered by loader and game version, and
   installation with the dependency chain resolved.
 - Modpack import from Modrinth `.mrpack`, CurseForge and MultiMC/Prism formats.
+- Modpack export to `.mrpack`: mods Modrinth can identify are stored as CDN
+  links plus SHA-1 (a 12-mod pack comes out at a few hundred kilobytes), and
+  anything unrecognised is bundled into `overrides/` so it still installs.
+  `config`, `resourcepacks`, `shaderpacks` and friends travel along;
+  saves are opt-in. The result reads back through this launcher's own importer.
 - Local mod management: list, enable/disable, delete, update check.
 
 **Accounts**

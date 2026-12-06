@@ -1011,7 +1011,7 @@
                                 </Grid>
                             </TabItem>
 
-                            <TabItem Header="整合包">
+                            <TabItem x:Name="TabPack" Header="整合包">
                                 <StackPanel Background="#1B1D21" Margin="14,14">
                                     <TextBlock Text="支持 .mrpack / CurseForge 压缩包 / MultiMC 格式。"
                                                Foreground="#9AA0A8" FontSize="12" />
@@ -1033,6 +1033,44 @@
                                                FontSize="12" Margin="0,14,0,0" TextWrapping="Wrap" />
                                     <TextBlock x:Name="TxtPackStatus" Text="" Foreground="#8A9099"
                                                FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap" />
+
+                                    <Separator Background="#2A2D33" Margin="0,18,0,0" />
+
+                                    <TextBlock Text="导出当前实例为整合包" Foreground="#D8DCE2"
+                                               FontSize="13" FontWeight="SemiBold" Margin="0,16,0,0" />
+                                    <TextBlock Text="生成 .mrpack：Modrinth 上能识别的 mod 只记录下载链接（几十 KB），其余的连同 config 一起打包。"
+                                               Foreground="#5F666F" FontSize="11" Margin="0,4,0,0"
+                                               TextWrapping="Wrap" />
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                        <TextBlock Text="包名" Foreground="#8A9099" FontSize="12"
+                                                   VerticalAlignment="Center" Width="42" />
+                                        <TextBox x:Name="TxtExportName" Style="{StaticResource FieldBox}"
+                                                 Width="230" />
+                                        <TextBlock Text="版本" Foreground="#8A9099" FontSize="12"
+                                                   VerticalAlignment="Center" Width="42" Margin="12,0,0,0" />
+                                        <TextBox x:Name="TxtExportVersion" Style="{StaticResource FieldBox}"
+                                                 Width="90" Text="1.0" />
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                        <CheckBox x:Name="ChkExportBundle" Foreground="#B9BEC5"
+                                                  FontSize="12" VerticalAlignment="Center"
+                                                  Content="把 mod 也打进包里（离线可用，体积大）" />
+                                        <CheckBox x:Name="ChkExportSaves" Foreground="#B9BEC5"
+                                                  FontSize="12" VerticalAlignment="Center"
+                                                  Margin="18,0,0,0" Content="包含存档" />
+                                    </StackPanel>
+
+                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                        <Button x:Name="BtnExportPack" Content="导出整合包…"
+                                                Style="{StaticResource PrimaryButton}"
+                                                Padding="16,9" FontSize="13" />
+                                    </StackPanel>
+                                    <TextBlock x:Name="TxtExportStatus" Text="" Foreground="#8A9099"
+                                               FontSize="11" Margin="0,10,0,0" TextWrapping="Wrap" />
+                                    <TextBlock x:Name="TxtExportSource" Text="" Foreground="#5F666F"
+                                               FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
                             </TabItem>
 

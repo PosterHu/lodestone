@@ -118,6 +118,7 @@ Namespace Lodestone.UI
             AddHandler BtnModInstall.Click, AddressOf OnModInstallClick
             AddHandler BtnPackBrowse.Click, AddressOf OnPackBrowseClick
             AddHandler BtnPackInstall.Click, AddressOf OnPackInstallClick
+        AddHandler BtnExportPack.Click, AddressOf OnExportPackClick
             AddHandler BtnLoaderQuery.Click, AddressOf OnLoaderQueryClick
             AddHandler BtnLoaderInstall.Click, AddressOf OnLoaderInstallClick
             AddHandler BtnSaveClientId.Click, AddressOf OnSaveClientIdClick
@@ -294,6 +295,7 @@ Namespace Lodestone.UI
                 TxtLoaderMc.Text = MinecraftVersionOf(inst)
             End If
             RefreshInstanceSettings(inst)
+            RefreshExportSource()
             RefreshLaunchSummary(inst)
         End Sub
 
@@ -1962,6 +1964,133 @@ Namespace Lodestone.UI
                          End Try
                      End Sub)
         End Sub
+
+        ' ------------------------------------------------------------------
+        ' modpack export
+        ' ------------------------------------------------------------------
+
+        ''' <summary>Tracks what RefreshExportSource last wrote, so a user edit is distinguishable.</summary>
+        Private _lastExportName As String = ""
+
+        ''' <summary>
+        ''' Pre-fills the export fields from the selected instance. Called from the
+        ''' same place that refreshes every other per-instance label, so switching
+        ''' instances never leaves a stale name in the box.
+        ''' </summary>
+        Private Sub RefreshExportSource()
+            Dim inst = CurrentInstance()
+            If inst Is Nothing Then
+                TxtExportSource.Text = "先到左侧选择一个实例。"
+                BtnExportPack.IsEnabled = False
+                Return
+            End If
+
+            BtnExportPack.IsEnabled = Not _busy
+            If String.IsNullOrWhiteSpace(TxtExportName.Text) OrElse
+               String.Equals(TxtExportName.Text, _lastExportName, StringComparison.Ordinal) Then
+                Dim suggested = If(inst.DisplayName, inst.Name)
+                TxtExportName.Text = suggested
+                _lastExportName = suggested
+            End If
+
+            Dim loaderText = If(inst.HasLoader(), inst.Loader.ToString(), "原版")
+            TxtExportSource.Text = "当前实例：" & inst.DisplayName & "（" & inst.VersionId &
+                                   " · " & loaderText & "）"
+        End Sub
+
+        Private Sub OnExportPackClick(sender As Object, e As RoutedEventArgs)
+            If _busy Then Return
+            Dim inst = CurrentInstance()
+            If inst Is Nothing Then
+                TxtExportStatus.Text = "先到左侧选择一个实例。"
+                Return
+            End If
+
+            ' A pack with no version id cannot be installed by anyone, so say so
+            ' before asking where to save it.
+            If String.IsNullOrWhiteSpace(inst.VersionId) Then
+                TxtExportStatus.Text = "无法确定这个实例的 Minecraft 版本，不能导出。"
+                Return
+            End If
+
+            Dim suggested = If(String.IsNullOrWhiteSpace(TxtExportName.Text), inst.Name, TxtExportName.Text.Trim())
+            Dim safeName = suggested
+            For Each bad In Path.GetInvalidFileNameChars()
+                safeName = safeName.Replace(bad, "_"c)
+            Next
+            If String.IsNullOrWhiteSpace(safeName) Then safeName = "modpack"
+
+            Dim dlg As New Microsoft.Win32.SaveFileDialog() With {
+                .Title = "导出整合包",
+                .Filter = "Modrinth 整合包 (*.mrpack)|*.mrpack",
+                .DefaultExt = ".mrpack",
+                .FileName = safeName & ".mrpack"
+            }
+            If dlg.ShowDialog() <> True Then Return
+            If String.IsNullOrWhiteSpace(dlg.FileName) Then Return
+
+            Dim options As New ModpackExportOptions With {
+                .Name = If(String.IsNullOrWhiteSpace(TxtExportName.Text), inst.Name, TxtExportName.Text.Trim()),
+                .Version = If(String.IsNullOrWhiteSpace(TxtExportVersion.Text), "1.0", TxtExportVersion.Text.Trim()),
+                .Mode = If(ChkExportBundle.IsChecked = True, ModpackExportMode.Bundle, ModpackExportMode.Link),
+                .IncludeSaves = ChkExportSaves.IsChecked = True
+            }
+            Dim outPath = dlg.FileName
+
+            BeginWork()
+            BtnExportPack.IsEnabled = False
+            TxtExportStatus.Text = "正在准备导出…"
+            AppendDownloadLog("[导出] 目标 " & outPath & "（" & options.Mode.ToString() & "）")
+
+            Task.Run(Sub()
+                         Try
+                             Dim layout As New GameLayout(_config.GameRoot)
+                             Dim exporter As New ModpackExporter(layout)
+                             Dim rep = exporter.Export(inst, options, outPath, CancellationToken.None,
+                                 Sub(pct, msg) RunOnUi(Sub() TxtExportStatus.Text = msg))
+
+                             If Not rep.Success Then
+                                 RunOnUi(Sub() TxtExportStatus.Text = rep.Message)
+                                 AppendDownloadLog("[导出] 失败：" & rep.Message)
+                                 Return
+                             End If
+
+                             RunOnUi(Sub()
+                                         TxtExportStatus.Text = rep.Message & "（" & FormatSize(rep.BytesWritten) & "）"
+                                     End Sub)
+                             AppendDownloadLog("[导出] 完成：" & rep.Message)
+                             AppendDownloadLog("  链接 " & rep.LinkedMods & " 个，打包 " & rep.BundledMods &
+                                               " 个，overrides " & rep.OverrideFiles & " 个文件")
+
+                             ' Every mod that fell back to bundling has a reason worth
+                             ' surfacing: "linked 0, bundled 12" otherwise reads like a
+                             ' bug rather than a network limit.
+                             For Each m In rep.Mods
+                                 If m.Bundled AndAlso Not String.IsNullOrEmpty(m.Note) Then
+                                     AppendDownloadLog("  [打包] " & m.FileName & "：" & m.Note)
+                                 End If
+                             Next
+                             For Each w In rep.Warnings
+                                 AppendDownloadLog("  [提示] " & w)
+                             Next
+
+                         Catch ex As Exception
+                             RunOnUi(Sub() TxtExportStatus.Text = "导出出错：" & ex.Message)
+                             AppendDownloadLog("[导出] 异常：" & ex.ToString())
+                         Finally
+                             RunOnUi(Sub()
+                                         BtnExportPack.IsEnabled = True
+                                     End Sub)
+                             EndWork()
+                         End Try
+                     End Sub)
+        End Sub
+
+        Private Shared Function FormatSize(bytes As Long) As String
+            If bytes < 1024 Then Return bytes & " B"
+            If bytes < 1024 * 1024 Then Return (bytes / 1024.0).ToString("0.0") & " KB"
+            Return (bytes / (1024.0 * 1024.0)).ToString("0.00") & " MB"
+        End Function
 
         ' ------------------------------------------------------------------
         ' download page: loaders
