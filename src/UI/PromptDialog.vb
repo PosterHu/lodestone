@@ -24,6 +24,14 @@ Namespace Lodestone.UI
 
         Private ReadOnly _box As TextBox
 
+        Private Shared Function RoleBrush(role As String) As Brush
+            If Application.Current IsNot Nothing Then
+                Dim found = TryCast(Application.Current.FindResource(role), Brush)
+                If found IsNot Nothing Then Return found
+            End If
+            Return Brushes.Gray
+        End Function
+
         Public ReadOnly Property Value As String
             Get
                 Return If(_box.Text, "").Trim()
@@ -36,16 +44,31 @@ Namespace Lodestone.UI
             SizeToContent = SizeToContent.Height
             ResizeMode = ResizeMode.NoResize
             WindowStartupLocation = WindowStartupLocation.CenterOwner
-            Background = New SolidColorBrush(Color.FromRgb(&H1B, &H1D, &H21))
-            Foreground = New SolidColorBrush(Color.FromRgb(&HE6, &HE8, &HEB))
+            ' Centred, rounded card with a soft shadow (PCL2 dialog language).
+            WindowStyle = WindowStyle.None
+            AllowsTransparency = True
+            Background = Brushes.Transparent
+            Foreground = RoleBrush("TextPrimaryBrush")
             ShowInTaskbar = False
 
-            Dim root As New StackPanel With {.Margin = New Thickness(18, 16, 18, 14)}
+            Dim card As New Border With {
+                .Background = RoleBrush("CardBackgroundBrush"),
+                .BorderBrush = RoleBrush("CardBorderBrush"),
+                .BorderThickness = New Thickness(1),
+                .CornerRadius = New CornerRadius(8),
+                .Margin = New Thickness(14),
+                .Padding = New Thickness(18, 16, 18, 14)
+            }
+            card.Effect = New System.Windows.Media.Effects.DropShadowEffect With {
+                .Color = Colors.Black, .BlurRadius = 18, .ShadowDepth = 3, .Opacity = 0.28
+            }
+
+            Dim root As New StackPanel()
 
             root.Children.Add(New TextBlock With {
                 .Text = label,
                 .FontSize = 12,
-                .Foreground = New SolidColorBrush(Color.FromRgb(&H8A, &H90, &H99)),
+                .Foreground = RoleBrush("TextSecondaryBrush"),
                 .Margin = New Thickness(0, 0, 0, 6)
             })
 
@@ -53,11 +76,11 @@ Namespace Lodestone.UI
                 .Text = If(initial, ""),
                 .FontSize = 14,
                 .Padding = New Thickness(8, 6, 8, 6),
-                .Background = New SolidColorBrush(Color.FromRgb(&H21, &H24, &H29)),
-                .Foreground = New SolidColorBrush(Color.FromRgb(&HF0, &HF2, &HF4)),
-                .BorderBrush = New SolidColorBrush(Color.FromRgb(&H31, &H36, &H3E)),
+                .Background = RoleBrush("InputBackgroundBrush"),
+                .Foreground = RoleBrush("TextPrimaryBrush"),
+                .BorderBrush = RoleBrush("InputBorderBrush"),
                 .BorderThickness = New Thickness(1),
-                .CaretBrush = New SolidColorBrush(Color.FromRgb(&HE6, &HE8, &HEB))
+                .CaretBrush = RoleBrush("CaretBrush")
             }
             root.Children.Add(_box)
 
@@ -66,7 +89,7 @@ Namespace Lodestone.UI
                     .Text = hint,
                     .FontSize = 11,
                     .TextWrapping = TextWrapping.Wrap,
-                    .Foreground = New SolidColorBrush(Color.FromRgb(&H5F, &H66, &H6F)),
+                    .Foreground = RoleBrush("TextMutedBrush"),
                     .Margin = New Thickness(0, 7, 0, 0)
                 })
             End If
@@ -92,6 +115,10 @@ Namespace Lodestone.UI
                 .Padding = New Thickness(10, 6, 10, 6),
                 .IsDefault = True
             }
+            If Application.Current IsNot Nothing Then
+                cancel.SetResourceReference(StyleProperty, "PclButton")
+                ok.SetResourceReference(StyleProperty, "PclPrimaryButton")
+            End If
             AddHandler ok.Click, Sub(s, e)
                                      ' An empty name can only fail downstream; refuse
                                      ' it here where the user can still fix it.
@@ -107,7 +134,8 @@ Namespace Lodestone.UI
             buttons.Children.Add(ok)
             root.Children.Add(buttons)
 
-            Content = root
+            card.Child = root
+            Content = card
 
             ' Select the existing text so renaming can start by just typing.
             AddHandler Loaded, Sub(s, e)
