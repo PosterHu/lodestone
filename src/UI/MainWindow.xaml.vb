@@ -709,6 +709,8 @@ Namespace Lodestone.UI
             opts.WindowHeight = If(inst.WindowHeight > 0, inst.WindowHeight, _config.WindowHeight)
             opts.AutoDownloadJava = If(ChkAutoJava.IsChecked.HasValue AndAlso ChkAutoJava.IsChecked.Value, True, False)
             opts.JavaRuntimeRoot = Path.Combine(_config.GameRoot, "runtime")
+            ' Crash attribution scans this folder to name the offending mod.
+            opts.ModsDirectory = inst.ModsDir
             opts.StartProcess = True
             opts.WatchProcess = True
 

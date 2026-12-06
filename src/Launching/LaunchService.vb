@@ -92,6 +92,14 @@ Namespace Launching
         ''' </summary>
         Public Property GamePreferences As GameOptionPreferences = Nothing
 
+        ''' <summary>
+        ''' Where this instance keeps its mods. Defaults to &lt;game dir&gt;\mods;
+        ''' set it explicitly when version isolation puts them somewhere else.
+        ''' Crash attribution scans this folder to turn a mod id into a name and a
+        ''' removable file.
+        ''' </summary>
+        Public Property ModsDirectory As String = ""
+
     End Class
 
     ''' <summary>
@@ -352,6 +360,13 @@ Namespace Launching
                 Emit(onProgress, 95, "启动游戏")
                 Dim monitor As New GameProcessMonitor()
                 monitor.LogDirectory = If(String.IsNullOrEmpty(workDir), "", Path.Combine(workDir, "logs"))
+                ' Crash attribution needs the folder the mods ACTUALLY live in.
+                ' With version isolation on, that is <root>\mods even though the
+                ' game's working directory is <root> - deriving it from workDir
+                ' would scan the wrong place and report ids with no file names.
+                monitor.ModsDirectory = If(String.IsNullOrWhiteSpace(options.ModsDirectory),
+                                           Path.Combine(workDir, "mods"),
+                                           options.ModsDirectory)
                 AddHandler monitor.OutputLine, Sub(s, e) RaiseEvent OutputLine(Me, e)
                 AddHandler monitor.Exited, Sub(s, e) RaiseEvent Exited(Me, e)
                 Monitor = monitor
