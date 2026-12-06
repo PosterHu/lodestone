@@ -448,8 +448,8 @@ Namespace Modpacks
             Dim slug = LoaderSlugOf(instance)
             If Not String.IsNullOrEmpty(slug) Then
                 If String.IsNullOrEmpty(instance.LoaderVersion) Then
-                    result.Warnings.Add("实例的加载器版本未知，整合包只记录了 Minecraft 版本；“" &
-                                        slug & "” 需要安装方自行选择加载器版本")
+                    result.Warnings.Add("实例的加载器版本未知，整合包只记录了 Minecraft 版本；「" &
+                                        slug & "」 需要安装方自行选择加载器版本")
                 Else
                     sb.Append(",""").Append(Escape(LoaderDependencyKey(slug)))
                     sb.Append(""":""").Append(Escape(instance.LoaderVersion)).Append("""")

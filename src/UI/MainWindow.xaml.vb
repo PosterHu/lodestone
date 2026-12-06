@@ -2389,7 +2389,10 @@ Namespace Lodestone.UI
             Dim pick = TryCast(LocalModList.SelectedItem, LocalMod)
             If pick Is Nothing Then Return
 
-            Dim answer = MessageBox.Show("要卸载 “" & pick.FileName & "” 吗？文件会被删除。",
+            ' Corner brackets: VB treats the full-width quotes U+201C/U+201D as
+            ' string delimiters, so a name wrapped in those writes the
+            ' concatenation syntax into the message instead of the file name.
+            Dim answer = MessageBox.Show("要卸载 「" & pick.FileName & "」 吗？文件会被删除。",
                                          "Lodestone", MessageBoxButton.YesNo,
                                          MessageBoxImage.Warning)
             If answer <> MessageBoxResult.Yes Then Return

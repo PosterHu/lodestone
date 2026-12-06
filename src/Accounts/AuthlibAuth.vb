@@ -7,6 +7,12 @@ Imports Lodestone.Downloads
 
 Namespace Accounts
 
+    ''' <summary>One character owned by an authlib account.</summary>
+    Public Class AuthlibProfile
+        Public Property Uuid As String = ""
+        Public Property UserName As String = ""
+    End Class
+
     ''' <summary>Result of an authlib-injector (Yggdrasil) call.</summary>
     Public Class AuthlibResult
         Public Property Success As Boolean = False
@@ -17,6 +23,11 @@ Namespace Accounts
         ''' <summary>Server-side reason, e.g. ForbiddenOperationException.</summary>
         Public Property ErrorCode As String = ""
         Public Property ErrorMessage As String = ""
+        ''' <summary>
+        ''' Every character the account owns. Populated on success too, so a UI can
+        ''' offer a picker instead of silently taking the first one.
+        ''' </summary>
+        Public Property AvailableProfiles As New List(Of AuthlibProfile)
     End Class
 
     ''' <summary>
@@ -39,10 +50,17 @@ Namespace Accounts
         Private Shared ReadOnly RootCache As New Dictionary(Of String, String)
         Private Shared ReadOnly RootLock As New Object()
 
-        ''' <summary>POST /authserver/authenticate — username + password login.</summary>
+        ''' <summary>
+        ''' POST /authserver/authenticate — username + password login.
+        '''
+        ''' preferredProfileName picks a character when the account owns several.
+        ''' An empty value takes the first one, which is what a single-character
+        ''' account gets anyway.
+        ''' </summary>
         Public Shared Function Authenticate(server As String, userName As String, password As String,
                                             clientToken As String,
-                                            Optional cancellation As CancellationToken = Nothing) As AuthlibResult
+                                            Optional cancellation As CancellationToken = Nothing,
+                                            Optional preferredProfileName As String = Nothing) As AuthlibResult
             Dim baseUrl = ResolveApiRoot(server, cancellation)
             If String.IsNullOrEmpty(baseUrl) Then
                 Return New AuthlibResult With {.ErrorMessage = "服务器地址为空"}
@@ -54,22 +72,77 @@ Namespace Accounts
                        """,""clientToken"":""" & Escape(clientToken) & """,""agent"":{""name"":""Minecraft"",""version"":1}}"
 
             Dim res = HttpPost.PostJson(baseUrl & "/authserver/authenticate", body, Nothing, cancellation)
-            Return ParseAuthResponse(res, clientToken)
+            Return ParseAuthResponse(res, clientToken, preferredProfileName)
         End Function
 
-        ''' <summary>POST /authserver/refresh — renew without the password.</summary>
+        ''' <summary>
+        ''' POST /authserver/refresh — renew without the password, and the way to
+        ''' bind a character to a token.
+        '''
+        ''' An account owning several characters authenticates with an unbound
+        ''' token: the server answers 200 but validate returns 403 and refresh
+        ''' says "has no profile assigned". Binding needs BOTH id and name in
+        ''' selectedProfile — LittleSkin answers 400 to an id-only object, which
+        ''' is why the profile name has to be carried along.
+        ''' </summary>
         Public Shared Function Refresh(server As String, accessToken As String, clientToken As String,
-                                       Optional cancellation As CancellationToken = Nothing) As AuthlibResult
+                                       Optional cancellation As CancellationToken = Nothing,
+                                       Optional profileId As String = Nothing,
+                                       Optional profileName As String = Nothing) As AuthlibResult
             Dim baseUrl = ResolveApiRoot(server, cancellation)
             If String.IsNullOrEmpty(accessToken) Then
                 Return New AuthlibResult With {.ErrorMessage = "访问令牌为空"}
             End If
 
             Dim body = "{""accessToken"":""" & Escape(accessToken) & """,""clientToken"":""" &
-                       Escape(clientToken) & """}"
+                       Escape(clientToken) & """"
+            If Not String.IsNullOrWhiteSpace(profileId) Then
+                body &= ",""selectedProfile"":{""id"":""" & Escape(profileId.Trim()) & """"
+                If Not String.IsNullOrWhiteSpace(profileName) Then
+                    body &= ",""name"":""" & Escape(profileName.Trim()) & """"
+                End If
+                body &= "}"
+            End If
+            body &= "}"
 
             Dim res = HttpPost.PostJson(baseUrl & "/authserver/refresh", body, Nothing, cancellation)
             Return ParseAuthResponse(res, clientToken)
+        End Function
+
+        ''' <summary>
+        ''' Authenticate, then bind the chosen character.
+        '''
+        ''' This is the call a launcher should use. authenticate alone leaves a
+        ''' multi-character account with a token the session server rejects, which
+        ''' shows up as "Invalid session" in game rather than as a login error, so
+        ''' the binding is done here instead of leaving it to the caller.
+        ''' </summary>
+        Public Shared Function Login(server As String, userName As String, password As String,
+                                     clientToken As String,
+                                     Optional preferredProfileName As String = Nothing,
+                                     Optional cancellation As CancellationToken = Nothing) As AuthlibResult
+
+            Dim auth = Authenticate(server, userName, password, clientToken, cancellation, preferredProfileName)
+            If Not auth.Success Then Return auth
+
+            ' Already bound: nothing to do.
+            If Validate(server, auth.AccessToken, auth.ClientToken, cancellation) Then Return auth
+
+            Dim bound = Refresh(server, auth.AccessToken, auth.ClientToken, cancellation,
+                                auth.Uuid, auth.UserName)
+            If Not bound.Success Then
+                ' Keep the authenticate result but surface why binding failed: the
+                ' token exists, it just will not be accepted for play.
+                auth.ErrorCode = bound.ErrorCode
+                auth.ErrorMessage = "令牌未能绑定角色：" & bound.ErrorMessage
+                Return auth
+            End If
+
+            ' Refresh returns a fresh token; keep the profile list from authenticate.
+            bound.AvailableProfiles = auth.AvailableProfiles
+            If String.IsNullOrEmpty(bound.UserName) Then bound.UserName = auth.UserName
+            If String.IsNullOrEmpty(bound.Uuid) Then bound.Uuid = auth.Uuid
+            Return bound
         End Function
 
         ''' <summary>POST /authserver/validate — cheap token liveness check.</summary>
@@ -210,17 +283,70 @@ Namespace Accounts
         End Function
 
         ''' <summary>
-        ''' Success bodies carry accessToken and a selected profile; failures use
-        ''' error/errorMessage with a 4xx code.
+        ''' Parses an authenticate/refresh success body without touching the
+        ''' network. Exposed so the response rules (multi-character accounts,
+        ''' explicit profile choice) can be tested offline; a suite that called
+        ''' LittleSkin directly would fail whenever a third party is down.
         ''' </summary>
-        Private Shared Function ParseAuthResponse(res As HttpResult, clientToken As String) As AuthlibResult
+        Public Shared Function ParseAuthBody(body As String, clientToken As String,
+                                             Optional preferredProfileName As String = Nothing) As AuthlibResult
+            Dim fake As New HttpResult With {.Success = True, .StatusCode = 200, .Body = body}
+            Return ParseAuthResponse(fake, clientToken, preferredProfileName)
+        End Function
+
+        ''' <summary>
+        ''' Success bodies carry accessToken and the profiles the account owns.
+        '''
+        ''' selectedProfile is OPTIONAL in the Yggdrasil specification, and servers
+        ''' leave it null whenever the account owns more than one character —
+        ''' LittleSkin does exactly that. Requiring it made every multi-character
+        ''' account fail with "服务器返回了无法识别的响应" even though the server
+        ''' had returned 200 and a valid token. When it is absent, the first
+        ''' availableProfiles entry is used; the caller can pick another with
+        ''' selectedProfileName.
+        ''' </summary>
+        Private Shared Function ParseAuthResponse(res As HttpResult, clientToken As String,
+                                                  Optional preferredProfileName As String = Nothing) As AuthlibResult
             Dim result As New AuthlibResult With {.ClientToken = clientToken}
 
             If Not String.IsNullOrEmpty(res.Body) Then
                 Dim node = ParseOrNothing(res.Body)
                 If node IsNot Nothing Then
-                    Dim selected = JsonAccess.Obj(JsonAccess.Path(node, "selectedProfile"))
                     Dim token = JsonAccess.StrPath(node, "accessToken")
+                    Dim selected = JsonAccess.Obj(JsonAccess.Path(node, "selectedProfile"))
+
+                    ' Fall back to availableProfiles. A JSON null parses to
+                    ' Nothing, which is the multi-character case.
+                    Dim available = JsonAccess.ArrPath(node, "availableProfiles")
+                    If available IsNot Nothing AndAlso available.Count > 0 Then
+                        If Not String.IsNullOrWhiteSpace(preferredProfileName) Then
+                            For Each entry In available
+                                Dim entryName = JsonAccess.StrPath(entry, "name")
+                                If String.Equals(entryName, preferredProfileName.Trim(),
+                                                  StringComparison.OrdinalIgnoreCase) Then
+                                    selected = JsonAccess.Obj(entry)
+                                    Exit For
+                                End If
+                            Next
+                            ' A name that does not exist is the caller's mistake, and
+                            ' silently using another character would log the user in
+                            ' as somebody else. Say so instead.
+                            ' NOTE: corner brackets, not full-width quotes — VB reads
+                            ' U+201C/U+201D as string delimiters, which turns the
+                            ' concatenation below into literal text.
+                            If selected Is Nothing Then
+                                result.ErrorCode = "ProfileNotFound"
+                                result.ErrorMessage = "账号下没有名为 「" & preferredProfileName &
+                                                      "」 的角色。可选角色：" & ProfileNames(available)
+                                result.AvailableProfiles = ProfileListOf(available)
+                                Return result
+                            End If
+                        ElseIf selected Is Nothing Then
+                            selected = JsonAccess.Obj(available(0))
+                        End If
+                    End If
+
+                    result.AvailableProfiles = ProfileListOf(available)
 
                     If Not String.IsNullOrEmpty(token) AndAlso selected IsNot Nothing Then
                         result.Success = True
@@ -236,7 +362,11 @@ Namespace Accounts
                         result.ErrorMessage = result.ErrorCode
                     End If
                     If String.IsNullOrEmpty(result.ErrorMessage) Then
-                        result.ErrorMessage = "服务器返回了无法识别的响应"
+                        If Not String.IsNullOrEmpty(token) AndAlso available IsNot Nothing AndAlso available.Count = 0 Then
+                            result.ErrorMessage = "该账号还没有创建角色，请先到皮肤站创建"
+                        Else
+                            result.ErrorMessage = "服务器返回了无法识别的响应"
+                        End If
                     End If
                     Return result
                 End If
@@ -244,6 +374,32 @@ Namespace Accounts
 
             result.ErrorMessage = If(res.ErrorMessage, "服务器无响应")
             Return result
+        End Function
+
+        ''' <summary>Comma-joined character names, for an error message a user can act on.</summary>
+        Private Shared Function ProfileNames(available As List(Of Object)) As String
+            Dim names As New List(Of String)
+            If available IsNot Nothing Then
+                For Each entry In available
+                    Dim n = JsonAccess.StrPath(entry, "name")
+                    If Not String.IsNullOrEmpty(n) Then names.Add(n)
+                Next
+            End If
+            Return String.Join("、", names.ToArray())
+        End Function
+
+        Private Shared Function ProfileListOf(available As List(Of Object)) As List(Of AuthlibProfile)
+            Dim out As New List(Of AuthlibProfile)
+            If available IsNot Nothing Then
+                For Each entry In available
+                    Dim p As New AuthlibProfile With {
+                        .Uuid = JsonAccess.StrPath(entry, "id"),
+                        .UserName = JsonAccess.StrPath(entry, "name")
+                    }
+                    If Not String.IsNullOrEmpty(p.Uuid) Then out.Add(p)
+                Next
+            End If
+            Return out
         End Function
 
         Private Shared Function ParseOrNothing(text As String) As Object
