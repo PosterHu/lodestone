@@ -74,6 +74,17 @@
   `Light → Dark → Light`，索引 `0 → 1 → 0`，全部正确。
   该脚本不需要图形渲染，在本机可用（ unlike `render-*.ps1`）。
 
+### 下载页 / 更多页（goal 续跑）
+
+- 下载页：TabControl 改为 `PclSideTabControl`（左侧 132px 分类竖排 + 左侧竖条
+  高亮），原版 tab 新增版本卡片网格 `VersionCards`（版本号 / 类型徽标 /
+  发布日期 / 安装按钮），已安装版本 `CardOpacity=0.55` + "已安装"徽标。
+  卡片安装按钮 `VersionCardInstall_Click` 复用 `OnInstallClick`，不重复逻辑。
+- 更多页：五个入口按钮统一用 `PclCard` 边框包裹，保持点击跳转与导出面板完整。
+- `render-nav-tab.ps1` 修复：补 AssemblyResolve、创建输出目录，接受 `-Tab loader`
+  等页面名 / `-Nav download` 页面名（自动映射到按钮名）。渲染仍受 Tier=0 限制，
+  但脚本可正常产出 PNG 文件。
+
 ### 首页补齐（续跑 2）
 
 规格 2.3 的全部要素已齐：右侧快捷入口新增"打开目录 / 刷新"两个按钮
@@ -115,3 +126,5 @@
 - `cbefa2a` 首页补齐：快捷入口 / 折叠日志 / 加载器徽标配色
 - `87390fa` 配置 Theme 键往返断言
 - `bb9d991` 主题切换运行时验证脚本
+- `72c5efa` 下载页左侧分类 + 版本卡片网格 + 已安装标记
+- `203b093` 更多页入口卡片边框
