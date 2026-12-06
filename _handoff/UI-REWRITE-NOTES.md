@@ -65,6 +65,23 @@
 所有 UI 文件（XAML + 代码后置）已确认 **0 处硬编码颜色**：XAML 全走
 `DynamicResource`，代码后置用 `FindResource` / `SetResourceReference` 取主题色。
 
+### 运行时验证脚本
+
+- `tools/verify-config.ps1` 增加了 Theme 键往返断言（Dark / Light 均能读回）。
+- `tools/verify-theme.ps1` 用反射调用 `ApplyTheme`，断言窗口的
+  `Resources.MergedDictionaries(0).Source` 在 Light / Dark 之间切换，且
+  `ComboTheme.SelectedIndex` 同步。实测输出：
+  `Light → Dark → Light`，索引 `0 → 1 → 0`，全部正确。
+  该脚本不需要图形渲染，在本机可用（ unlike `render-*.ps1`）。
+
+### 首页补齐（续跑 2）
+
+规格 2.3 的全部要素已齐：右侧快捷入口新增"打开目录 / 刷新"两个按钮
+（复用 `OnOpenFolderClick` / `OnRefreshClick`，无新逻辑）；
+中间大卡片下方新增可折叠"运行日志" Expander（`LaunchLogBox`，`AppendLog`
+同时写入它和更多页的 `LogBox`）；加载器徽标颜色按 `LoaderKind` 从主题字典取
+（`SetLoaderBadge`），不再固定一种颜色。
+
 ### 已知遗留项（非阻塞）
 
 - **`VerifyAccounts` 2 项跳过**：微软设备码登录需要 `LODESTONE_MS_CLIENT_ID`
@@ -95,3 +112,6 @@
 - `10b8264` 下载页版本下拉"已安装"徽标（UI 层包装，不动 Core）
 - `d13b5e6` 清理 MainWindow 残留硬编码颜色
 - `b7186fa` PromptDialog 主题化（圆角卡片 + 阴影）
+- `cbefa2a` 首页补齐：快捷入口 / 折叠日志 / 加载器徽标配色
+- `87390fa` 配置 Theme 键往返断言
+- `bb9d991` 主题切换运行时验证脚本
