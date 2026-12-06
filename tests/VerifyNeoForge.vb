@@ -101,6 +101,22 @@ Module VerifyNeoForge
         Dim notMatched = LoaderInstaller.NeoForgeMatchesMinecraft("21.1.9", "1.20.4")
         Check("version matcher rejects 21.1.9 for 1.20.4", Not notMatched, notMatched.ToString())
 
+        ' The post-1.x scheme keeps every Minecraft component in the loader
+        ' version, so 26.1.2 builds are 26.1.2.x. The old rule compared loader
+        ' part 0 against the SECOND component, which read 26.1.2 as 1.2 and
+        ' matched nothing -- a version NeoForge really publishes reported zero
+        ' available builds.
+        Check("version matcher 26.1.2.129 -> 26.1.2",
+              LoaderInstaller.NeoForgeMatchesMinecraft("26.1.2.129", "26.1.2"))
+        Check("version matcher 26.1.2.71 -> 26.1.2 (older build)",
+              LoaderInstaller.NeoForgeMatchesMinecraft("26.1.2.71", "26.1.2"))
+        Check("version matcher 26.2.0.95 rejects 26.1.2",
+              Not LoaderInstaller.NeoForgeMatchesMinecraft("26.2.0.95", "26.1.2"))
+        Check("version matcher 26.3.0.119 rejects 26.1.2",
+              Not LoaderInstaller.NeoForgeMatchesMinecraft("26.3.0.119", "26.1.2"))
+        Check("version matcher handles a beta suffix",
+              LoaderInstaller.NeoForgeMatchesMinecraft("26.1.2.40-beta", "26.1.2"))
+
         ' A blocked coordinate must be named, not reported as a generic installer
         ' crash. Feed it the exact line the NeoForge installer prints.
         Dim blockedLine = "These libraries failed to download. Try again." &

@@ -375,20 +375,61 @@ Namespace Installer
         ''' NeoForge version numbers start with the Minecraft minor/patch:
         ''' 20.4.237 -> 1.20.4, 21.1.9 -> 1.21.1. Anything else cannot be matched.
         ''' </summary>
+        ''' <summary>
+        ''' Whether a NeoForge build targets a given Minecraft version.
+        '''
+        ''' NeoForge version numbers mirror the Minecraft version they require,
+        ''' with a dropped leading "1." for the 1.x era:
+        '''   1.20.4 -> 20.4.x
+        '''   1.21.1 -> 21.1.x
+        ''' but the post-1.x scheme keeps every component verbatim:
+        '''   26.1.2 -> 26.1.2.x
+        ''' The old rule compared loader part 0 against the *second* Minecraft
+        ''' component, which is right only for 1.x: it read 26.1.2 as minor=1,
+        ''' patch=2 and therefore matched nothing, so a version that NeoForge does
+        ''' publish (26.1.2.129 and later) reported zero available builds.
+        ''' </summary>
         Public Shared Function NeoForgeMatchesMinecraft(loaderVersion As String, mcVersion As String) As Boolean
             If String.IsNullOrEmpty(loaderVersion) OrElse String.IsNullOrEmpty(mcVersion) Then Return False
-            Dim parts = loaderVersion.Split("."c)
-            If parts.Length < 2 Then Return False
 
-            Dim mcParts = mcVersion.Split("."c)
-            If mcParts.Length < 2 Then Return False
+            ' Strip pre-release tags before comparing: "26.1.2.71" vs "26.1.2".
+            Dim loaderParts = NumericPrefix(loaderVersion).Split("."c)
+            Dim mcParts = NumericPrefix(mcVersion).Split("."c)
+            If loaderParts.Length < 2 OrElse mcParts.Length < 2 Then Return False
 
-            ' mcVersion is "1.20.4"; the loader prefix is "20.4".
-            Dim minor = mcParts(1)
-            Dim patch = If(mcParts.Length >= 3, mcParts(2), "0")
-            If patch = "0" AndAlso mcParts.Length = 2 Then patch = "0"
+            If mcParts(0) = "1" Then
+                ' 1.x era: NeoForge omits the leading "1.".
+                '   1.20.4 -> 20.4 ; 1.20 -> 20.0
+                Dim minor = mcParts(1)
+                Dim patch = If(mcParts.Length >= 3, mcParts(2), "0")
+                Return loaderParts(0) = minor AndAlso loaderParts(1) = patch
+            End If
 
-            Return parts(0) = minor AndAlso parts(1) = patch
+            ' Post-1.x era ("26.1.2"): every Minecraft component appears, and the
+            ' build number follows. Compare the leading Minecraft components.
+            Dim need = Math.Min(mcParts.Length, loaderParts.Length)
+            If need < 2 Then Return False
+            For i As Integer = 0 To need - 1
+                If loaderParts(i) <> mcParts(i) Then Return False
+            Next
+            Return True
+        End Function
+
+        ''' <summary>
+        ''' Leading digit-dot run of a version string, so "26.1.2-beta" and
+        ''' "26.1.2.71" both compare on their numbers only.
+        ''' </summary>
+        Private Shared Function NumericPrefix(version As String) As String
+            If String.IsNullOrEmpty(version) Then Return ""
+            Dim sb As New StringBuilder()
+            For Each c In version.Trim()
+                If (c >= "0"c AndAlso c <= "9"c) OrElse c = "."c Then
+                    sb.Append(c)
+                Else
+                    Exit For
+                End If
+            Next
+            Return sb.ToString().TrimEnd("."c)
         End Function
 
         ' ------------------------------------------------------------------
