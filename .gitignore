@@ -51,3 +51,6 @@ _shots/
 
 # Throwaway drivers used for one-off manual checks
 _probe/
+
+# Build toolchain (Roslyn vbc); re-downloadable, uploaded out of band
+_handoff/lode-toolchain.zip
