@@ -8,6 +8,41 @@ Imports System.Threading
 Namespace Downloads
 
     ''' <summary>
+    ''' Process-wide TLS policy for every outbound HTTPS call. .NET Framework
+    ''' 4.8 leaves SecurityProtocol at SystemDefault, which on some hosts (group
+    ''' policy, hardened images, sandboxed child processes) answers the first
+    ''' HTTPS handshake with "未能创建 SSL/TLS 安全通道" even though TLS 1.2/1.3
+    ''' work fine when requested explicitly. Pinning 1.2 here (1.3 when the OS
+    ''' offers it) costs nothing on healthy machines and unbreaks the rest.
+    ''' Idempotent: HttpText, HttpPost and Downloader all call it before use.
+    ''' </summary>
+    Public Class TlsPolicy
+
+        Private Shared _applied As Boolean = False
+        Private Shared ReadOnly _gate As New Object()
+
+        Public Shared Sub Ensure()
+            If _applied Then Return
+            SyncLock _gate
+                If _applied Then Return
+                Try
+                    Dim supported = [Enum].ToObject(GetType(SecurityProtocolType),
+                        CType(3072, Integer) Or CType(12288, Integer)) ' Tls12 | Tls13
+                    ServicePointManager.SecurityProtocol = supported
+                Catch
+                    ' Tls13 unknown on old OS builds; fall back to 1.2 alone.
+                    Try
+                        ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12
+                    Catch
+                    End Try
+                End Try
+                _applied = True
+            End SyncLock
+        End Sub
+
+    End Class
+
+    ''' <summary>
     ''' Fetches small text resources (version manifests, loader profiles).
     ''' Tries each address in order and returns the first body that arrives;
     ''' an empty string means every address failed. File downloads stay in
@@ -69,6 +104,7 @@ Namespace Downloads
 
         Private Shared Function TryGetOne(url As String, cancellation As CancellationToken,
                                           Optional headers As IDictionary(Of String, String) = Nothing) As String
+            TlsPolicy.Ensure()
             Try
                 Dim req = DirectCast(WebRequest.Create(url), HttpWebRequest)
                 req.Method = "GET"

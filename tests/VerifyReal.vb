@@ -37,7 +37,7 @@ Module VerifyReal
         Console.OutputEncoding = Encoding.UTF8
         AddHandler AppDomain.CurrentDomain.UnhandledException, AddressOf OnUnhandled
 
-        _root = If(args.Length > 0, args(0), Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "LodestoneE2E"))
+        _root = If(args.Length > 0, args(0), Path.Combine(Path.GetDirectoryName(Reflection.Assembly.GetExecutingAssembly().Location), "e2e"))
         Dim versionId = If(args.Length > 1, args(1), "1.20.1")
         Dim doStart As Boolean = args.Length > 2 AndAlso String.Equals(args(2), "--start", StringComparison.OrdinalIgnoreCase)
 

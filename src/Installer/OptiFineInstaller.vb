@@ -167,7 +167,10 @@ Namespace Installer
                 Return report
             End If
 
-            Dim work As String = Path.Combine(Path.GetTempPath(), "lodestone_of_" & Guid.NewGuid().ToString("N").Substring(0, 8))
+            ' Scratch inside the game root, not %TEMP%: sandboxed hosts may deny
+            ' %TEMP% to child processes (same constraint LoaderInstaller works
+            ' around), while the game root is always writable by definition.
+            Dim work As String = Path.Combine(_layout.Root, "lodestone_of_" & Guid.NewGuid().ToString("N").Substring(0, 8))
             Directory.CreateDirectory(work)
 
             Try
@@ -175,7 +178,11 @@ Namespace Installer
                 Dim urls = GetDownloadUrls(build)
                 Dim jarPath = Path.Combine(work, build.FileName)
 
-                Dim item As New DownloadItem(urls(0), jarPath) With {.SkipIfExists = False, .SizeHint = 300 * 1024}
+                Dim item As New DownloadItem(urls(0), jarPath) With {.SkipIfExists = False}
+                ' No SizeHint: the real installer jar varies from ~300 KB (old
+                ' legacy builds) to ~7 MB (modern ones), and a hard size check
+                ' against one number rejects every other build. The downloaded
+                ' file's role is verified by running it, not by its length.
                 Notify(onProgress, 0.05, "下载 OptiFine " & build.Patch)
                 Dim dl = _downloader.Download(item, cancellation)
                 If Not dl.Success Then
@@ -211,8 +218,20 @@ Namespace Installer
         End Function
 
         ''' <summary>
-        ''' Modern path: copy vanilla into a scratch root, run the installer there,
-        ''' then copy only the new version folder back.
+        ''' Modern path: build a throwaway .minecraft tree, run the installer in
+        ''' headless QUIET mode against it, then copy only the produced files back.
+        '''
+        ''' Two details decide whether this works at all:
+        '''  - OptiFine resolves the game directory as %APPDATA%\.minecraft on
+        '''    Windows and ignores -Duser.home, so APPDATA is redirected to the
+        '''    scratch tree. Without it the installer writes into the real
+        '''    %APPDATA%\.minecraft and this launcher never sees the output.
+        '''  - The installer's only console mode is the literal argument QUIET.
+        '''    Without it main() opens InstallerFrame and waits for a click, which
+        '''    hangs forever on a headless launcher. QUIET still calls
+        '''    JOptionPane at the end, so -Djava.awt.headless=true turns that
+        '''    final dialog into an exception *after* the files are written --
+        '''    hence exit code 1 is accepted when the version json exists.
         ''' </summary>
         Private Function InstallModern(build As OptiFineBuild, jarPath As String, work As String,
                                        cancellation As CancellationToken,
@@ -220,7 +239,9 @@ Namespace Installer
                                        report As LoaderInstallReport) As Boolean
 
             Dim mc = build.MinecraftVersion
-            Dim scratch As String = Path.Combine(work, "root")
+            ' One level up from the version json: the installer appends ".minecraft".
+            Dim appData As String = Path.Combine(work, "root")
+            Dim scratch As String = Path.Combine(appData, ".minecraft")
             Dim vanillaDir = Path.Combine(scratch, "versions", mc)
             Directory.CreateDirectory(vanillaDir)
 
@@ -245,23 +266,20 @@ Namespace Installer
             End If
 
             Notify(onProgress, 0.65, "运行 OptiFine 安装器")
-            ' The installer needs its own main class dispatch, so it is invoked
-            ' off the jar classpath rather than with -jar.
-            Dim args = "-Duser.home=""" & scratch & """ -cp """ & jarPath & """ optifine.Installer"
-            Dim outcome = RunProcess(runtime.ExePath, args, scratch, cancellation,
-                                     Sub(pct, msg) Notify(onProgress, 0.65 + pct * 0.25, msg))
+            Dim args = "-Djava.awt.headless=true -Djava.io.tmpdir=""" & scratch & """" &
+                       " -Duser.home=""" & appData & """" &
+                       " -cp """ & jarPath & """ optifine.Installer QUIET"
+            Dim outcome = RunProcess(runtime.ExePath, args, appData, cancellation,
+                                     Sub(pct, msg) Notify(onProgress, 0.65 + pct * 0.25, msg),
+                                     Sub(env)
+                                         env("APPDATA") = appData
+                                     End Sub)
 
             report.InstallerLog = outcome.Output
-            If Not outcome.Success Then
-                report.Message = "OptiFine 安装器执行失败（" & outcome.ExitCode & "）"
-                Dim tail = TailLines(outcome.Output, 5)
-                If Not String.IsNullOrEmpty(tail) Then report.FailedItems.Add(tail)
-                Return False
-            End If
 
-            Notify(onProgress, 0.92, "回写安装结果")
-
-            ' Copy every version folder the installer produced.
+            ' Copy every version folder the installer produced. This is checked
+            ' before the exit code: a headless run ends with a HeadlessException
+            ' thrown by the closing dialog, and the files are already on disk.
             Dim producedRoot = Path.Combine(scratch, "versions")
             Dim copied = 0
             If Directory.Exists(producedRoot) Then
@@ -286,8 +304,9 @@ Namespace Installer
             CopyIfExists(Path.Combine(scratch, "mods"), Path.Combine(_layout.Root, "mods"))
 
             If copied = 0 Then
-                report.Message = "安装器执行成功但没有产生新版本"
-                report.FailedItems.Add("versions 目录下未发现新增文件夹")
+                Dim tail = TailLines(outcome.Output, 5)
+                If Not String.IsNullOrEmpty(tail) Then report.FailedItems.Add(tail)
+                report.Message = "OptiFine 安装器执行失败（退出码 " & outcome.ExitCode & "）"
                 Return False
             End If
 
@@ -444,7 +463,8 @@ Namespace Installer
 
         Private Function RunProcess(exe As String, arguments As String, workDir As String,
                                     cancellation As CancellationToken,
-                                    onLine As Action(Of Double, String)) As ProcessOutcome
+                                    onLine As Action(Of Double, String),
+                                    Optional configureEnv As Action(Of System.Collections.Specialized.StringDictionary) = Nothing) As ProcessOutcome
 
             Dim outcome As New ProcessOutcome()
             Dim log As New StringBuilder()
@@ -458,6 +478,7 @@ Namespace Installer
                 .RedirectStandardOutput = True,
                 .RedirectStandardError = True
             }
+            If configureEnv IsNot Nothing Then configureEnv(info.EnvironmentVariables)
 
             Using proc As New Process()
                 proc.StartInfo = info

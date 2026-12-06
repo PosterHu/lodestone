@@ -130,6 +130,7 @@ Namespace Downloads
         ''' <summary>Download one file, trying each source in its chain.</summary>
         Public Function Download(item As DownloadItem, cancellation As CancellationToken,
                                  Optional progress As Action(Of Double, String) = Nothing) As DownloadResult
+            TlsPolicy.Ensure()
 
             Dim result As New DownloadResult With {.TargetPath = item.TargetPath}
 

@@ -65,6 +65,7 @@ Namespace Downloads
                                      contentType As String,
                                      headers As IDictionary(Of String, String),
                                      cancellation As CancellationToken) As HttpResult
+            TlsPolicy.Ensure()
 
             Dim result As New HttpResult()
             If String.IsNullOrWhiteSpace(url) Then
