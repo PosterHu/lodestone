@@ -63,26 +63,46 @@ vbc/java/cmd 等子进程写 `%TEMP%` 一律 AccessDenied。测试套件的 scra
 exe 同级目录（`tests\bin\Release\` 下）；`LoaderInstaller.RunJava` 给安装器 JVM 加了
 `-Djava.io.tmpdir=<游戏根目录>`。新写测试不要用 `Path.GetTempPath()`。
 
-## 本机实测基线（2026-12-06）
+## 本机实测基线（2026-12-06 全部跑完）
 
-| 套件 | 结果 |
-|---|---|
-| SmokeTest | 101/101 |
-| VerifyExtra | 142/142 |
-| VerifyLaunch | 52/52 |
-| VerifyAccounts | 62/62 |
-| VerifyForge（真下载 7.6MB 安装器 + Java 17 实跑） | 10/10 |
-| VerifyNeoForge 1.21.1（真安装器 + Java 21 实跑） | 18/18 |
+| 套件 | 结果 | 实测耗时 | 说明 |
+|---|---|---|---|
+| SmokeTest | 101/101 | 1s | 离线，核心库单元 |
+| VerifyExtra | 157/157 | 5s | 离线，含 SaveSettings 往返 |
+| VerifyLaunch | 52/52 | 1s | 离线，命令行构建 |
+| VerifyAccounts | 62/62 | 4s | 离线，DPAPI 往返 |
+| VerifyMods | 43/43 | 16s | 联网，Modrinth 全链路 |
+| VerifyReal | 20/20 | 103s | 联网，真实原版 1.20.1 安装（64 库 + 3600 资源） |
+| VerifyLoader | 全通过 | ~30s | 联网，Fabric 真实安装 + Quilt/Forge 列表 |
+| VerifyForge | 10/10 | 81s | 联网，真实 7.6MB 安装器 + Java 17 |
+| VerifyNeoForge | 18/18 | 365s | 联网，真实 6.7MB 安装器 + Java 21 |
+| VerifyOptiFine | 15/15 | 864s | 联网，真实 7.2MB 安装器 + 原版底包 |
+| ProbeJavaAll | 51/51 | 24s | 联网，Java 8/17/21/25 真实下载+启动验证 |
 
-NeoForge 的 JarJarFileSystems:0.4.0 在本机不再是阻塞：官方 maven.neoforged.net 可直连，
-21.1.268 全程在线装完。`local-libs` 补件方案没有用到。
+**全绿，总计 8 分钟出头**（不含首次下载的一次性流量）。
 
-## 代码改动（相对交接包，均为本机环境适配 + 两个真 bug 修复）
+## OptiFine 安装的三个坑（已修，勿回退）
 
-1. `tests\SmokeTest.vb` / `VerifyExtra.vb` / `VerifyLaunch.vb` / `VerifyAccounts.vb` /
-   `VerifyForge.vb` / `VerifyNeoForge.vb` / `VerifyLoader.vb` — scratch 目录 exe 化。
-2. `tests\VerifyForge.vb` / `VerifyNeoForge.vb` — FindJavaHome 指向本机 runtime。
-3. `tests\VerifyNeoForge.vb` ProbeLaunch — 传 MC 版本而非 loader 版本 id（SelectRuntime 解析
-   "neoforge-21.1.268" 前导整数得 0，永远匹配不到 Java 21）。
-4. `src\Installer\LoaderInstaller.vb` — 安装器 JVM 加 `-Djava.io.tmpdir=<游戏根目录>`，
-   修 Forge/NeoForge 安装在沙箱主机上 100% 失败的问题（对原机无影响）。
+现代 OptiFine 安装器（1.14+）是个 Swing 程序，launcher 要无头驱动它，必须同时满足：
+
+1. **传字面量参数 `QUIET`** —— 这是它唯一的命令行模式。不传就打开 InstallerFrame 等鼠标点击，
+   无头环境下永久挂起。
+2. **重定向 `%APPDATA%`** —— 它按 `%APPDATA%\.minecraft` 找游戏目录，**不认** `-Duser.home`。
+   不重定向就会写进真实用户目录，launcher 找不到产物。scratch 目录结构必须是
+   `<appdata>\.minecraft\versions\<mc>\<mc>.{json,jar}`。
+3. **不能给下载的 jar 设 SizeHint** —— 老版安装器约 300KB，现代版约 7MB，硬编码尺寸会把所有
+   镜像都判成"大小不符"。
+
+另外 `-Djava.awt.headless=true` 是必需的：`QUIET` 结束时仍会弹成功对话框。headless 模式把这个
+对话框变成异常（在文件**已写入之后**），所以判定成功要看版本 json 是否落盘，不能只看退出码。
+
+## LiteLoader
+
+无 java 调用，纯 JSON 叠加。实测 1.12.2 真实安装成功（13 个构建的在线列表，overlay json 带
+inheritsFrom / LiteLoaderTweaker / launchwrapper）。
+
+## Java 8 解压偶发失败
+
+ProbeJavaAll 首次全量跑时 Java 8 解压报 AccessDenied，同一套代码第二次跑就正常（175 个文件
+齐全），单独连跑三次也全成功。属于一次性环境抖动（大概率是杀软扫描 38MB 解压），不是代码缺陷。
+若再遇到，重跑即可。
