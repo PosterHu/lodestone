@@ -62,9 +62,31 @@ Language and the accessibility aids are written into the game's options.txt` bef
 
 **Interface**
 
-A WPF window: launch, download, more and settings pages, plus a version
-settings page with per-instance overrides for memory and window size, a mod
-manager and a saves browser.
+The UI follows PCL2's design language: a narrow left navigation rail (Launch /
+Download / More / Settings) and a content area of rounded cards using the
+signature teal accent (`#0FBFA8`), with a self-drawn title bar (draggable,
+minimise and close; no system title bar).
+
+- **Light theme is the default**; switch to dark under Settings → About →
+  Appearance. The change applies immediately and is saved to the config.
+  Every colour lives in `src/UI/Theme/Light.xaml` and `Dark.xaml`
+  `ResourceDictionary` files, with shared control styles in `Styles.xaml` —
+  no colours are hard-coded in the UI.
+- **Launch page**: version cards with search, a large current-version card, a
+  full-width launch button, loader badges, quick-entry cards, live log and the
+  auto-download-Java switch.
+- **Download page**: vanilla / loader / mod / modpack tabs; mod search results
+  are a card grid.
+- **More page**: entry cards for modpack import, modpack export, mod search,
+  About and manual crash-log analysis.
+- **Settings page**: Launch / Directories & Identity / About secondary
+  navigation, with the theme switch under About.
+- The crash dialog follows the same light/dark palette while keeping all of
+  its mod-attribution logic.
+
+Alongside the four main pages, the version settings page (per-instance memory
+and window overrides, mod manager, saves browser), account management, mod
+search/install, modpack import/export and loader query/install are all present.
 
 ## Building
 

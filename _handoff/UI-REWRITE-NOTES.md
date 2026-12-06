@@ -1,0 +1,78 @@
+# UI 重写交接笔记（本次实施记录）
+
+本文件补充 `HANDOFF-UI-PCL2.md` 未覆盖的实际环境问题与遗留项。
+
+## 1. 离屏渲染在本机不可用（重要）
+
+`tools/render-*.ps1` 的机制（WPF `DrawingVisual` + `VisualBrush` +
+`RenderTargetBitmap`）在本机产出**全透明 PNG**（实测：连一个白底黑字的
+`Border` 都渲染成 440 字节的全透明图）。环境诊断：
+
+- `RenderCapability.Tier = 0`（无 GPU 加速）。
+- `System.Drawing.Graphics.CopyFromScreen` 报 `The handle is invalid`，
+  会话没有可用的屏幕截图句柄。
+- 直接 `RenderTargetBitmap.Render(visual)` 同样全透明。
+
+因此 `_shots/` 下的 PNG 不能用于视觉比对。**验证 UI 的手段改为**：
+编译通过 + 9 个套件全绿 + 检查 XAML/C# 结构。
+
+### 已修复的渲染脚本问题（已 commit）
+
+仓库里的 `render-page/offscreen/version/nav-tab/tab.ps1` 与 `verify-config.ps1`
+原本用 `Assembly.LoadFrom`，在含中文的工作区路径下抛 `0x80131515`。
+已全部改为 `Assembly.Load(File.ReadAllBytes(...))`；`render-page.ps1`
+还补了 `AssemblyResolve` 处理器来提供嵌入的 `Lodestone.Core.dll`，
+并自动创建 `_shots` 目录。若换到有图形栈的机器，这些脚本应能正常出图。
+
+## 2. 主题实现要点
+
+- `src/UI/Theme/Light.xaml` / `Dark.xaml` 是两palette字典，角色键完全同名。
+- `Styles.xaml` 所有颜色走 `DynamicResource`，故切换字典即整体换肤。
+- `Program.vb` 把 Light + Styles 合并到 `Application.Resources`，
+  让 `CrashDialog`（纯代码构建 UI）也能 `FindResource` 到同一套颜色。
+- 切换入口：设置 → 关于 → 外观主题（`ComboTheme`）；`LauncherConfig.Theme`
+  持久化（默认 `Light`）。`MainWindow.ApplyTheme` 同时替换窗口和
+  Application 的第一个 MergedDictionary。
+- 若再加独立 Window，务必从 Application.Resources 取色，不要再写死颜色。
+
+## 3. 自绘标题栏
+
+`WindowStyle=None` + `WindowChrome CaptionHeight=36`。标题栏按钮
+`BtnTitleMin` / `BtnTitleClose` 设了 `WindowChrome.IsHitTestVisibleInChrome=True`，
+事件在 `MainWindow.xaml.vb` 里实现。`TxtTitlePage` 随导航更新页面名。
+
+## 4. 功能核对状态
+
+规格第五节清单逐项核对：
+
+- 首页各项：全部保留；**新增**版本搜索框 `TxtInstanceSearch`（CollectionView
+  Filter，输入即过滤，不重扫磁盘）。
+- 版本设置三子页：原样保留（内存/窗口覆盖、Mod 管理、存档浏览）。
+- 下载页：原版 / 加载器 / Mod / 整合包四个 tab 全部保留，Mod 列表改为卡片网格。
+- 更多页：新增五个入口卡片，跳转既有功能，未重实现：
+  - 整合包导入 → 下载页整合包 tab
+  - 整合包导出 → 下载页整合包 tab 并触发 `OnExportPackClick`
+  - Mod 搜索 → 下载页模组 tab
+  - 关于 → 设置页关于分栏
+  - 崩溃日志分析 → 选日志文件后调用 `CrashAnalyzer.AnalyzeFile` 并弹 `CrashDialog`
+- 设置页：全部保留，新增主题切换。
+- 对话框：CrashDialog 仅换色（角色查找），逻辑未动；PromptDialog 未动。
+
+### 已知遗留项（非阻塞）
+
+- **下载页"已安装标记"**：现有下载页是表单式（版本/加载器下拉 + 安装按钮），
+  没有 PCL2 那种"卡片网格 + 右上角已安装徽标"的数据模型。给下拉项加标记需要
+  改动下载数据绑定（功能层），按"不动功能层"的约束本次未做。若后续要做，
+  建议在 `VersionCombo` / `LoaderBuildCombo` 的 ItemTemplate 里加一个
+  `IsInstalled` 转换器，数据源从 `_instances` 比对 VersionId 得到。
+- **`VerifyAccounts` 2 项跳过**：微软设备码登录需要 `LODESTONE_MS_CLIENT_ID`
+  环境变量，本机未配置，基线与 UI 改动后均跳过（47 passed + 2 skipped）。
+  这两项与 UI 无关，不是回归。
+
+## 5. 提交历史
+
+- `a613048` 修复渲染脚本的中文路径加载问题
+- `fbdc21d` 主题字典 + 自绘标题栏
+- `23ebb5a` 首页三栏 / 版本搜索 / 大启动按钮
+- `3cd2ff5` 下载页 / 更多页 / 设置页外观 + 主题切换
+- `0adf038` CrashDialog 主题化 + 崩溃日志分析入口
