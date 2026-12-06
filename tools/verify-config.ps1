@@ -1,4 +1,4 @@
-param(
+﻿param(
     [string]$Exe = (Join-Path $PSScriptRoot "..\bin\Release\Lodestone.exe")
 )
 
@@ -69,6 +69,17 @@ try {
     $saveM.Invoke($c4, $null)
     $c5 = $loadM.Invoke($null, $null)
     Check "other settings unaffected" ($c5.PlayerName -eq "RoundTripName") $c5.PlayerName
+
+    # 5) UI theme round-trips; an absent key must default to Light
+    $themeProp = $cfgType.GetProperty("Theme")
+    $c5.Theme = "Dark"
+    $saveM.Invoke($c5, $null)
+    $c6 = $loadM.Invoke($null, $null)
+    Check "dark theme reads back" ($themeProp.GetValue($c6, $null) -eq "Dark") $themeProp.GetValue($c6, $null)
+    $themeProp.SetValue($c6, "Light", $null)
+    $saveM.Invoke($c6, $null)
+    $c7 = $loadM.Invoke($null, $null)
+    Check "light theme reads back" ($themeProp.GetValue($c7, $null) -eq "Light") $themeProp.GetValue($c7, $null)
 }
 finally {
     if ($backup -ne $null) {
