@@ -45,3 +45,6 @@ local-libs/*
 # Personal build inputs (client id). Only the README is tracked.
 local-secrets/*
 !local-secrets/README.txt
+
+# Offscreen UI renders (session artifacts)
+_shots/
