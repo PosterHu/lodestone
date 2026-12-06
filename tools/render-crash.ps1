@@ -21,9 +21,27 @@ if (-not (Test-Path $Helper)) {
     exit 1
 }
 
-$asm = [System.Reflection.Assembly]::LoadFrom($Exe)
 $corePath = Join-Path (Split-Path $Exe) "Lodestone.Core.dll"
-$coreAsm = [System.Reflection.Assembly]::LoadFrom($corePath)
+
+# Assembly.LoadFrom refuses a path it considers remote (0x80131515) unless the
+# process opts into loadFromRemoteSources, and this workspace can trip that
+# heuristic. Loading the bytes avoids the check entirely and is what the
+# launcher's own Program.vb does for the embedded Core.
+#
+# The exe embeds Core as a resource, so a Core type only resolves once that
+# resource is served to the resolver. Without the handler the dialog type loads
+# but constructing the report fails.
+$coreAsm = [System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($corePath))
+$asm = [System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($Exe))
+
+$resolveHandler = [ResolveEventHandler] {
+    param($sender, $e)
+    $name = (New-Object System.Reflection.AssemblyName($e.Name)).Name
+    if ($name -eq "Lodestone.Core") { return $script:coreAsm }
+    return $null
+}
+[AppDomain]::CurrentDomain.add_AssemblyResolve($resolveHandler)
+
 $dlgType = $asm.GetType("Lodestone.UI.CrashDialog")
 $reportType = $coreAsm.GetType("Lodestone.Crash.CrashReport")
 $culpritType = $coreAsm.GetType("Lodestone.Crash.ModCulprit")
