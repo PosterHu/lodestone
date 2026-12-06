@@ -48,7 +48,9 @@
 - 首页各项：全部保留；**新增**版本搜索框 `TxtInstanceSearch`（CollectionView
   Filter，输入即过滤，不重扫磁盘）。
 - 版本设置三子页：原样保留（内存/窗口覆盖、Mod 管理、存档浏览）。
-- 下载页：原版 / 加载器 / Mod / 整合包四个 tab 全部保留，Mod 列表改为卡片网格。
+- 下载页：原版 / 加载器 / Mod / 整合包四个 tab 全部保留，Mod 列表改为卡片网格；
+  原版版本下拉加了"已安装"徽标（UI 层 `VersionChoice` 包装类，不改动 Core 的
+  `VersionSummary`，从 `_instances` 的 `VersionId` 比对得出）。
 - 更多页：新增五个入口卡片，跳转既有功能，未重实现：
   - 整合包导入 → 下载页整合包 tab
   - 整合包导出 → 下载页整合包 tab 并触发 `OnExportPackClick`
@@ -60,14 +62,9 @@
 
 ### 已知遗留项（非阻塞）
 
-- **下载页"已安装标记"**：现有下载页是表单式（版本/加载器下拉 + 安装按钮），
-  没有 PCL2 那种"卡片网格 + 右上角已安装徽标"的数据模型。给下拉项加标记需要
-  改动下载数据绑定（功能层），按"不动功能层"的约束本次未做。若后续要做，
-  建议在 `VersionCombo` / `LoaderBuildCombo` 的 ItemTemplate 里加一个
-  `IsInstalled` 转换器，数据源从 `_instances` 比对 VersionId 得到。
 - **`VerifyAccounts` 2 项跳过**：微软设备码登录需要 `LODESTONE_MS_CLIENT_ID`
   环境变量，本机未配置，基线与 UI 改动后均跳过（47 passed + 2 skipped）。
-  这两项与 UI 无关，不是回归。
+  这是非交互会话下的正常行为，与 UI 无关，不是回归。
 
 ## 5. 推送未完成（需要下一个人处理）
 

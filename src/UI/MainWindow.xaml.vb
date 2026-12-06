@@ -39,6 +39,16 @@ Namespace Lodestone.UI
     ''' </summary>
     Partial Public Class MainWindow
 
+        ''' <summary>
+        ''' UI-only wrapper around a manifest version: adds an "installed" badge
+        ''' to the download combo without changing the core VersionSummary type.
+        ''' </summary>
+        Private Class VersionChoice
+            Public Property Summary As Lodestone.Versioning.VersionSummary
+            Public Property Id As String
+            Public Property InstalledVisibility As Visibility
+        End Class
+
         Private _config As LauncherConfig
         Private _instances As New List(Of GameInstance)()
         ' The instance CollectionView is kept so the search box can filter it
@@ -612,9 +622,26 @@ Namespace Lodestone.UI
                 End If
                 _manifest = m
                 Dim releases = m.Releases()
+                ' Mark versions already present under the game root. Matching is
+                ' by exact VersionId from the instance list, so snapshots and
+                ' custom loader names keep their own identity.
+                Dim installed As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+                If _instances IsNot Nothing Then
+                    For Each inst In _instances
+                        If Not String.IsNullOrEmpty(inst.VersionId) Then installed.Add(inst.VersionId)
+                    Next
+                End If
+                Dim choices As New List(Of VersionChoice)()
+                For Each rel In releases
+                    choices.Add(New VersionChoice With {
+                        .Summary = rel,
+                        .Id = rel.Id,
+                        .InstalledVisibility = If(installed.Contains(rel.Id), Visibility.Visible, Visibility.Collapsed)
+                    })
+                Next
                 RunOnUi(Sub()
-                            VersionCombo.ItemsSource = releases
-                            If releases.Count > 0 Then VersionCombo.SelectedIndex = 0
+                            VersionCombo.ItemsSource = choices
+                            If choices.Count > 0 Then VersionCombo.SelectedIndex = 0
                             SetStatus("就绪")
                         End Sub)
             Catch ex As Exception
@@ -628,7 +655,8 @@ Namespace Lodestone.UI
 
         Private Sub OnInstallClick(sender As Object, e As RoutedEventArgs)
             If _busy Then Return
-            Dim pick = TryCast(VersionCombo.SelectedItem, VersionSummary)
+            Dim choice = TryCast(VersionCombo.SelectedItem, VersionChoice)
+            Dim pick = If(choice IsNot Nothing, choice.Summary, TryCast(VersionCombo.SelectedItem, VersionSummary))
             If pick Is Nothing Then
                 MessageBox.Show("请先在版本下拉框中选择要安装的版本。", "Lodestone",
                                 MessageBoxButton.OK, MessageBoxImage.Information)
