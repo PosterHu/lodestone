@@ -3,30 +3,48 @@
 你接手一个已完成的 VB.NET Minecraft 启动器项目 **Lodestone**。
 功能层已完成并实测通过，**剩下唯一的主要任务是按 PCL2 的风格重写 UI**。
 
-工作目录：`C:\Lodestone`（已存在，已是 git 仓库，remote 已配好）
+工作目录：**当前工作区内的 `Lodestone` 文件夹**（如
+`C:\Users\Administrator\Desktop\Deepseek Harness工作区\Lodestone`）。
+不需要提权，不需要写工作区外面。
+
+> 早期版本要求放在 `C:\Lodestone` 这种纯 ASCII 路径，因为测试里有个 `.bat`
+> 在中文路径下会失败。**这个限制已经修掉了**：那个测试改成用 cmd 内联命令，
+> 已验证在含中文的路径下 157 项照样全过。所以**直接 clone 到工作区里就行**。
 
 ---
 
 ## 立刻要做的事
 
-### 第 1 步：确认基线是绿的（不要跳过）
+### 第 1 步：把项目取到工作区
 
 ```powershell
-icacls C:\Lodestone /setintegritylevel "(OI)(CI)L:NW"
+cd "<工作区>"
+git clone https://github.com/PosterHu/lodestone.git Lodestone
+cd Lodestone
+```
+
+TLS 报错就加 `-c http.schannelCheckRevoke=false`。
+
+**不要用 `sandbox_permissions` 提权，不要往工作区外面写。** 工作区内完全够用。
+
+### 第 2 步：确认基线是绿的（不要跳过）
+
+```powershell
+cd "<工作区>\Lodestone"
 
 $mb = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe"
 $roslyn = "<工作区>\tools\roslyn"
 
-& $mb C:\Lodestone\Lodestone.Core.vbproj /p:Configuration=Release `
+& $mb Lodestone.Core.vbproj /p:Configuration=Release `
   /p:VbcToolPath="$roslyn" /p:VbcToolExe=vbc.exe /v:m /nologo
-& $mb C:\Lodestone\Lodestone.Launcher.vbproj /p:Configuration=Release `
+& $mb Lodestone.Launcher.vbproj /p:Configuration=Release `
   /p:VbcToolPath="$roslyn" /p:VbcToolExe=vbc.exe /v:m /nologo
 ```
 
 然后跑 9 个离线套件，**期望 578 项全过**：
 
 ```powershell
-cd C:\Lodestone\tests\bin\Release
+cd "<工作区>\Lodestone\tests\bin\Release"
 foreach ($e in @("Lodestone.SmokeTest.exe","Lodestone.VerifyExtra.exe",
                  "Lodestone.VerifyLaunch.exe","Lodestone.VerifyAccounts.exe",
                  "Lodestone.VerifyMods.exe","Lodestone.VerifyExport.exe",
@@ -132,15 +150,16 @@ UI 文件：
 
 1. **必须先 Core 再 Launcher** —— Launcher 把 `Core.dll` 作为嵌入资源打包。
 2. **`RootNamespace` 必须留空**（`Lodestone.Launcher.vbproj`）—— 否则 XAML 事件绑定全失效。
-3. **项目必须在纯 ASCII 路径** —— 中文路径会让测试里的 `.bat` 报"系统找不到指定的路径"。
-4. **首次编译前 `icacls` 放宽完整性级别** —— 否则 vbc 对 `obj\Release` 报 BC2012。
-5. **测试进程不能写 `%TEMP%`**（沙箱）—— 临时目录放 exe 同级。
-6. **PowerShell 脚本必须 UTF-8 带 BOM** —— 否则 PS 5.1 按 GBK 读中文，解析失败。
-7. **渲染脚本用 `Assembly.Load` 按字节加载** —— 改回 `LoadFrom` 会因 `0x80131515` 被拒。
-8. **VB 全角引号 `“ ”` 是字符串定界符** —— JSON 字面量里用 `「」`。
-9. **不要动 `OptionStrict Off`**，不要改引号风格。
-10. **`Chr` / `AscW` / `Encoding` / `vbCrLf` 在 `MyType=Empty` 下不可用。**
-11. **局部变量名会遮蔽类型名**（`json`→`Json`、`path`→`Path`）；`sub` 是保留字。
+3. **不需要提权、不需要 `icacls`** —— 项目放工作区内即可。
+   （早期版本因为一个 `.bat` 测试要求 ASCII 路径，那个测试已改成 cmd 内联命令。）
+4. **测试进程不能写 `%TEMP%`**（沙箱）—— 临时目录放 exe 同级。
+5. **PowerShell 脚本必须 UTF-8 带 BOM** —— 否则 PS 5.1 按 GBK 读中文，解析失败。
+6. **渲染脚本用 `Assembly.Load` 按字节加载** —— 改回 `LoadFrom` 会因 `0x80131515` 被拒。
+7. **VB 全角引号 `“ ”` 是字符串定界符** —— JSON 字面量里用 `「」`。
+8. **不要动 `OptionStrict Off`**，不要改引号风格。
+9. **`Chr` / `AscW` / `Encoding` / `vbCrLf` 在 `MyType=Empty` 下不可用。**
+10. **局部变量名会遮蔽类型名**（`json`→`Json`、`path`→`Path`）；`sub` 是保留字。
+11. **`cmd.exe` 打不开含非 ASCII 字符的 `.bat`** —— 要跑批处理就用内联 `/c "命令 & 命令"`。
 
 ---
 

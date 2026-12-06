@@ -485,20 +485,23 @@ Module VerifyExtra
         File.SetLastWriteTimeUtc(stale, DateTime.UtcNow.AddDays(-2))
 
         ' The "game" writes a crash report then dies, mirroring Minecraft.
-        Dim script = Path.Combine(_root, "fakegame.bat")
+        '
+        ' Driven through an inline cmd command rather than a .bat file: cmd.exe
+        ' fails to open a batch file whose path contains non-ASCII characters
+        ' ("系统找不到指定的路径"), which made this test the only thing in the
+        ' project that required an ASCII install path.
         Dim reportPath = Path.Combine(crashDir, "crash-new.txt")
-        File.WriteAllText(script,
-            "@echo off" & (Convert.ToChar(13).ToString() & Convert.ToChar(10).ToString()) &
-            "echo Starting fake game" & (Convert.ToChar(13).ToString() & Convert.ToChar(10).ToString()) &
-            "> """ & reportPath & """ echo ---- Minecraft Crash Report ----" & (Convert.ToChar(13).ToString() & Convert.ToChar(10).ToString()) &
-            ">> """ & reportPath & """ echo java.lang.OutOfMemoryError: Java heap space" & (Convert.ToChar(13).ToString() & Convert.ToChar(10).ToString()) &
-            "exit 1" & (Convert.ToChar(13).ToString() & Convert.ToChar(10).ToString()))
+        Dim inline =
+            "echo Starting fake game" & " & " &
+            "> """ & reportPath & """ echo ---- Minecraft Crash Report ----" & " & " &
+            ">> """ & reportPath & """ echo java.lang.OutOfMemoryError: Java heap space" & " & " &
+            "exit 1"
 
         Dim monitor As New GameProcessMonitor()
         Dim exitArgs As GameExitEventArgs = Nothing
         AddHandler monitor.Exited, Sub(s, e) exitArgs = e
 
-        monitor.Start("cmd.exe", "/c """ & script & """", work)
+        monitor.Start("cmd.exe", "/c """ & inline & """", work)
         monitor.WaitForExit(20000)
         Thread.Sleep(900)
 

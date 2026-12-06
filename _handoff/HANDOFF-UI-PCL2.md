@@ -130,12 +130,13 @@ PCL2 设置是**左侧二级导航 + 右侧表单**，表单是「标签在上�
 1. **必须先编译 Core，再编译 Launcher**：Launcher 把 `Core.dll` 作为嵌入资源打包。
 2. `Lodestone.Launcher.vbproj` 的 `RootNamespace` **必须留空**，否则 XAML 里的事件绑定全部失效。
 3. **不要动** `OptionStrict Off`，不要改引号风格，不要引入 `ChrW`。
-4. 项目必须放在**纯 ASCII 路径**（如 `C:\Lodestone`）。中文路径会让测试里的 `.bat` 解析失败。
-5. 首次编译前需要：
+4. **项目放在工作区内即可**，不需要提权。早期版本因为一个 `.bat` 测试要求纯
+   ASCII 路径，那个测试已改成 cmd 内联命令，含中文的路径已验证 157 项全过。
+5. 如果确实遇到 vbc 对 `obj\Release` 报 BC2012 Access Denied（完整性级别问题），
+   才需要：
    ```powershell
-   icacls C:\Lodestone /setintegritylevel "(OI)(CI)L:NW"
+   icacls <项目路径> /setintegritylevel "(OI)(CI)L:NW"
    ```
-   否则 vbc 会对 `obj\Release` 报 BC2012 Access Denied。
 6. 测试进程**不能写 `%TEMP%`**（沙箱限制），所有测试临时目录都在 exe 同级。
 7. VB 陷阱（已踩过，别重复）：
    - 全角引号 `“ ”` 会被当成字符串定界符

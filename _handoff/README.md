@@ -26,17 +26,18 @@
 
 | 东西 | 位置 | 说明 |
 |---|---|---|
-| 项目 | `C:\Lodestone` | **必须是纯 ASCII 路径**，中文路径会让测试里的 `.bat` 解析失败 |
+| 项目 | 工作区内的 `Lodestone` 文件夹 | 不需要提权，放工作区内即可 |
 | MSBuild | `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe` | 系统自带，含 WPF WinFX targets |
 | VB 编译器 | `<工作区>\tools\roslyn\vbc.exe` | 系统自带的 vbc 是 VB11，不认 `NameOf` |
 | 引用程序集 | `<工作区>\tools\refasm48\` | 可选；不指定也能编，会从 GAC 取 |
 
 如果 `tools\roslyn` 不存在，用同目录下的 `lode-toolchain.zip` 解压到 `tools\roslyn`。
 
-首次编译前必须先放宽完整性级别，否则 vbc 对 `obj\Release` 报 BC2012 Access Denied：
+**不需要提权，也不需要 `icacls`** —— 项目放工作区内直接编译即可。
+只有当 vbc 真的对 `obj\Release` 报 BC2012 Access Denied 时，才需要放宽完整性级别：
 
 ```powershell
-icacls C:\Lodestone /setintegritylevel "(OI)(CI)L:NW"
+icacls <项目路径> /setintegritylevel "(OI)(CI)L:NW"
 ```
 
 ## 编译
