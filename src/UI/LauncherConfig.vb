@@ -1,0 +1,136 @@
+Imports System
+Imports System.Collections.Generic
+Imports System.IO
+Imports Lodestone.Core
+
+Namespace Lodestone.UI
+
+    ''' <summary>
+    ''' Launcher-wide settings that must survive a restart. Stored as one small
+    ''' JSON file under %APPDATA%\Lodestone so the launcher never writes into the
+    ''' game directory, and so a broken config can be deleted without touching
+    ''' installed versions.
+    ''' </summary>
+    Public Class LauncherConfig
+
+        Public Property GameRoot As String = ""
+        Public Property PlayerName As String = "Player"
+        Public Property MaxMemoryMb As Integer = 2048
+        Public Property WindowWidth As Integer = 854
+        Public Property WindowHeight As Integer = 480
+        Public Property LastVersionId As String = ""
+        Public Property CloseConsoleOnLaunch As Boolean = True
+
+        ''' <summary>
+        ''' Azure application id the user pasted into the account page. Empty means
+        ''' fall back to the environment variable or the compiled-in id, so a public
+        ''' build stays usable and no id is ever baked into the distributed source.
+        ''' </summary>
+        Public Property ClientId As String = ""
+
+        Public Shared ReadOnly Property ConfigDir As String
+            Get
+                Return Path.Combine(
+                    Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Lodestone")
+            End Get
+        End Property
+
+        Public Shared ReadOnly Property ConfigPath As String
+            Get
+                Return Path.Combine(ConfigDir, "config.json")
+            End Get
+        End Property
+
+        ''' <summary>
+        ''' Load, falling back to defaults for anything missing or unreadable. A
+        ''' corrupt config must not stop the launcher from opening; the user can
+        ''' still fix settings in the window.
+        ''' </summary>
+        Public Shared Function Load() As LauncherConfig
+            Dim cfg As New LauncherConfig()
+            cfg.GameRoot = DefaultGameRoot()
+            Try
+                If Not File.Exists(ConfigPath) Then Return cfg
+                Dim text = File.ReadAllText(ConfigPath, System.Text.Encoding.UTF8)
+                If String.IsNullOrWhiteSpace(text) Then Return cfg
+                Dim node = Json.ParseObject(text)
+                If node Is Nothing Then Return cfg
+
+                Dim root = JsonAccess.StrPath(node, "gameRoot")
+                If Not String.IsNullOrWhiteSpace(root) Then cfg.GameRoot = root
+                Dim player = JsonAccess.StrPath(node, "playerName")
+                If Not String.IsNullOrWhiteSpace(player) Then cfg.PlayerName = player
+
+                cfg.MaxMemoryMb = ReadInt(node, "maxMemoryMb", cfg.MaxMemoryMb)
+                cfg.WindowWidth = ReadInt(node, "windowWidth", cfg.WindowWidth)
+                cfg.WindowHeight = ReadInt(node, "windowHeight", cfg.WindowHeight)
+                cfg.LastVersionId = JsonAccess.StrPath(node, "lastVersionId")
+                cfg.CloseConsoleOnLaunch = JsonAccess.BoolPath(node, "closeConsoleOnLaunch")
+
+                ' Only a saved value overrides the environment route. Reading an
+                ' absent or empty key must not blank out an id the env provided.
+                Dim savedClientId = JsonAccess.StrPath(node, "clientId")
+                If Not String.IsNullOrWhiteSpace(savedClientId) Then cfg.ClientId = savedClientId.Trim()
+            Catch
+                ' Deliberately swallowed: a malformed config means defaults, not a
+                ' crash before the first window appears.
+            End Try
+            Return cfg
+        End Function
+
+        Private Shared Function ReadInt(node As Dictionary(Of String, Object), key As String, fallback As Integer) As Integer
+            Dim found = JsonAccess.Path(node, key)
+            If found Is Nothing Then Return fallback
+            Dim n = JsonAccess.Num(found, fallback)
+            If n < 128 Then Return fallback
+            Return CInt(n)
+        End Function
+
+        Public Sub Save()
+            Try
+                If Not Directory.Exists(ConfigDir) Then Directory.CreateDirectory(ConfigDir)
+                Dim node As New Dictionary(Of String, Object)()
+                node("gameRoot") = If(GameRoot, "")
+                node("playerName") = If(PlayerName, "")
+                node("maxMemoryMb") = MaxMemoryMb
+                node("windowWidth") = WindowWidth
+                node("windowHeight") = WindowHeight
+                node("lastVersionId") = If(LastVersionId, "")
+                node("closeConsoleOnLaunch") = CloseConsoleOnLaunch
+                ' Always written, including empty: clearing the box has to persist,
+                ' otherwise deleting a bad id silently keeps it. Load() ignores an
+                ' empty value, so the environment route still applies.
+                node("clientId") = If(ClientId, "").Trim()
+                ' Serialize lives on JsonAccess, not Json.
+                File.WriteAllText(ConfigPath, JsonAccess.Serialize(node, True), New System.Text.UTF8Encoding(False))
+            Catch
+                ' Saving is best effort. Losing a preference is not worth a dialog.
+            End Try
+        End Sub
+
+        ''' <summary>
+        ''' Default game directory: %APPDATA%\.lodestone. Chosen over a folder next
+        ''' to the exe so a read-only install location still works.
+        ''' </summary>
+        Public Shared Function DefaultGameRoot() As String
+            Return Path.Combine(
+                Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), ".lodestone")
+        End Function
+
+        ''' <summary>True when the folder looks like it already holds a version.</summary>
+        Public Shared Function HasAnyVersion(gameRoot As String) As Boolean
+            Try
+                Dim versions = Path.Combine(gameRoot, "versions")
+                If Not Directory.Exists(versions) Then Return False
+                For Each dir In Directory.GetDirectories(versions)
+                    Dim id = Path.GetFileName(dir)
+                    If File.Exists(Path.Combine(dir, id & ".json")) Then Return True
+                Next
+            Catch
+            End Try
+            Return False
+        End Function
+
+    End Class
+
+End Namespace

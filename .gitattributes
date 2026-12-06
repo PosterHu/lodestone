@@ -1,0 +1,24 @@
+# Normalize line endings so a Windows checkout and a Linux checkout
+# of the same commit stay byte-identical in the repository.
+* text=auto eol=lf
+
+# Windows batch/PowerShell should keep CRLF where tools expect it.
+*.bat   text eol=crlf
+*.cmd   text eol=crlf
+*.ps1   text eol=crlf
+
+# VB.NET sources are text.
+*.vb       text
+*.vbproj   text
+*.sln      text
+*.md       text
+*.json     text
+
+# Binary assets must never be converted.
+*.pdf   binary
+*.png   binary
+*.jpg   binary
+*.ico   binary
+*.jar   binary
+*.dll   binary
+*.exe   binary

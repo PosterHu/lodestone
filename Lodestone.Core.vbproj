@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Release</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{7C3A9F10-4B2E-4D6A-9E88-1A2B3C4D5E6F}</ProjectGuid>
+    <OutputType>Library</OutputType>
+    <RootNamespace>Lodestone</RootNamespace>
+    <AssemblyName>Lodestone.Core</AssemblyName>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionCompare>Binary</OptionCompare>
+    <OptionStrict>Off</OptionStrict>
+    <OptionInfer>On</OptionInfer>
+    <MyType>Empty</MyType>
+    <LangVersion>latest</LangVersion>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+  </PropertyGroup>
+
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugType>none</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineDebug>false</DefineDebug>
+    <DefineTrace>true</DefineTrace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <!-- DPAPI (ProtectedData) for the encrypted account store. -->
+    <Reference Include="System.Security" />
+    <Reference Include="System.Xml" />
+    <Reference Include="System.Xml.Linq" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="src\Core\ServiceHub.vb" />
+    <Compile Include="src\Core\Json.vb" />
+    <Compile Include="src\Versioning\VersionJson.vb" />
+    <Compile Include="src\Versioning\VersionManifest.vb" />
+    <Compile Include="src\Versioning\GameLayout.vb" />
+    <Compile Include="src\Versioning\VersionResolver.vb" />
+    <Compile Include="src\Settings\SettingDef.vb" />
+    <Compile Include="src\Settings\LayeredSettings.vb" />
+    <Compile Include="src\Tasks\TaskEngine.vb" />
+    <Compile Include="src\Downloads\DownloadSource.vb" />
+    <Compile Include="src\Downloads\Downloader.vb" />
+    <Compile Include="src\Downloads\HttpText.vb" />
+    <Compile Include="src\Downloads\HttpPost.vb" />
+    <Compile Include="src\Accounts\AccountProvider.vb" />
+    <Compile Include="src\Accounts\AccountStore.vb" />
+    <Compile Include="src\Accounts\MicrosoftAuth.vb" />
+    <Compile Include="src\Accounts\AuthlibAuth.vb" />
+    <Compile Include="src\Instances\InstanceService.vb" />
+    <Compile Include="src\Launching\LaunchCommandBuilder.vb" />
+    <Compile Include="src\Launching\GameProcessMonitor.vb" />
+    <Compile Include="src\Launching\JavaLocator.vb" />
+    <Compile Include="src\Launching\JavaProvisioner.vb" />
+    <Compile Include="src\Launching\VersionBootstrap.vb" />
+    <Compile Include="src\Launching\LaunchService.vb" />
+    <Compile Include="src\Crash\CrashAnalyzer.vb" />
+    <Compile Include="src\Installer\NativesExtractor.vb" />
+    <Compile Include="src\Installer\VanillaInstaller.vb" />
+    <Compile Include="src\Installer\LoaderInstaller.vb" />
+    <Compile Include="src\Installer\LiteLoaderInstaller.vb" />
+    <Compile Include="src\Installer\OptiFineInstaller.vb" />
+    <Compile Include="src\Modpacks\ModpackReader.vb" />
+    <Compile Include="src\Modpacks\ModpackInstaller.vb" />
+    <Compile Include="src\Mods\ModrinthClient.vb" />
+    <Compile Include="src\Mods\ModInstaller.vb" />
+    <Compile Include="src\Mods\LocalModService.vb" />
+  </ItemGroup>
+
+  <!--
+    Client id switch. Exactly one of these compiles:
+
+      no local-secrets\ClientId.vb -> LocalClientId.Empty.vb (blank, public)
+      local-secrets\ClientId.vb    -> that file (personal build)
+
+    The condition is an Exists() test rather than a build property so a fresh
+    clone builds the public variant with no flags, and the published tree can
+    never contain an app id by accident. local-secrets is git-ignored.
+  -->
+  <ItemGroup Condition="!Exists('local-secrets\ClientId.vb')">
+    <Compile Include="src\Accounts\LocalClientId.Empty.vb" />
+  </ItemGroup>
+  <ItemGroup Condition="Exists('local-secrets\ClientId.vb')">
+    <Compile Include="local-secrets\ClientId.vb" />
+  </ItemGroup>
+
+  <Import Project="$(MSBuildToolsPath)\Microsoft.VisualBasic.targets" />
+
+</Project>

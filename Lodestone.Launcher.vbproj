@@ -1,0 +1,100 @@
+<?xml version="1.0" encoding="utf-8"?>
+<Project ToolsVersion="15.0" DefaultTargets="Build" xmlns="http://schemas.microsoft.com/developer/msbuild/2003">
+
+  <PropertyGroup>
+    <Configuration Condition=" '$(Configuration)' == '' ">Release</Configuration>
+    <Platform Condition=" '$(Platform)' == '' ">AnyCPU</Platform>
+    <ProjectGuid>{D41F7A28-5C93-4E17-B6A0-8F2D3C71E594}</ProjectGuid>
+    <OutputType>WinExe</OutputType>
+    <StartupObject>Lodestone.UI.Program</StartupObject>
+    <!-- RootNamespace MUST stay empty. WPF generates the code-behind partial class
+         in the namespace named by x:Class ("Lodestone.UI"). VB prepends
+         RootNamespace to every Namespace block, so RootNamespace=Lodestone turned
+         the generated class into Lodestone.Lodestone.UI.MainWindow while the
+         hand-written file became Lodestone.UI.MainWindow — two unrelated types,
+         surfacing as BC30451 InitializeComponent and "cannot convert to Window".
+         With RootNamespace empty, both sides agree. Every source file therefore
+         spells out its full namespace. -->
+    <RootNamespace></RootNamespace>
+    <AssemblyName>Lodestone</AssemblyName>
+    <!-- GenerateAssemblyInfo is false, so nothing else supplies a version and
+         the 关于 pane was reading 0.0.0.0 from the default assembly version. -->
+    <AssemblyVersion>1.0.0.0</AssemblyVersion>
+    <FileVersion>1.0.0.0</FileVersion>
+    <TargetFrameworkVersion>v4.8</TargetFrameworkVersion>
+    <OptionExplicit>On</OptionExplicit>
+    <OptionCompare>Binary</OptionCompare>
+    <OptionStrict>Off</OptionStrict>
+    <OptionInfer>On</OptionInfer>
+    <MyType>Empty</MyType>
+    <LangVersion>latest</LangVersion>
+    <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
+    <!-- WPF + VB project type guids: makes Microsoft.Common import WinFX targets
+         so Page items are compiled to BAML. Without these the build succeeds
+         and the window is a blank frame because no markup was compiled. -->
+    <ProjectTypeGuids>{60dc8134-eba5-43b8-bcc9-bb4bc16c2548};{F184B08F-C81C-45F6-A57F-5ABD9991F28F}</ProjectTypeGuids>
+  </PropertyGroup>
+
+  <PropertyGroup Condition=" '$(Configuration)|$(Platform)' == 'Release|AnyCPU' ">
+    <DebugType>none</DebugType>
+    <Optimize>true</Optimize>
+    <OutputPath>bin\Release\</OutputPath>
+    <DefineDebug>false</DefineDebug>
+    <DefineTrace>true</DefineTrace>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <Reference Include="System" />
+    <Reference Include="System.Core" />
+    <Reference Include="System.Xml" />
+    <Reference Include="System.Xml.Linq" />
+    <Reference Include="System.IO.Compression" />
+    <Reference Include="System.IO.Compression.FileSystem" />
+    <Reference Include="System.Xaml" />
+    <Reference Include="WindowsBase" />
+    <Reference Include="PresentationCore" />
+    <Reference Include="PresentationFramework" />
+    <!-- FolderBrowserDialog is the only folder picker available on .NET
+         Framework 4.8; the WPF OpenFolderDialog arrived with .NET 8. -->
+    <Reference Include="System.Windows.Forms" />
+    <Reference Include="Lodestone.Core">
+      <HintPath>bin\Release\Lodestone.Core.dll</HintPath>
+      <!-- Not copied next to the exe: the assembly is embedded below and
+           loaded through an AssemblyResolve handler, so the deliverable stays
+           a single file. Private=True would put a second copy in bin\Release
+           and hide a broken resolver during testing. -->
+      <Private>False</Private>
+    </Reference>
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- Single-file packaging: the core library rides inside the exe. The
+         logical name is pinned because an empty RootNamespace leaves the
+         default name ambiguous, and Program.vb looks it up by exact name. -->
+    <EmbeddedResource Include="bin\Release\Lodestone.Core.dll">
+      <LogicalName>Lodestone.Core.dll</LogicalName>
+    </EmbeddedResource>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Page Include="src\UI\MainWindow.xaml">
+      <Generator>MSBuild:Compile</Generator>
+      <SubType>Designer</SubType>
+    </Page>
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="src\UI\Program.vb" />
+    <Compile Include="src\UI\AssemblyInfo.vb" />
+    <Compile Include="src\UI\LauncherConfig.vb" />
+    <Compile Include="src\UI\PromptDialog.vb" />
+    <Compile Include="src\UI\CrashDialog.vb" />
+    <Compile Include="src\UI\MainWindow.xaml.vb">
+      <DependentUpon>MainWindow.xaml</DependentUpon>
+      <SubType>Code</SubType>
+    </Compile>
+  </ItemGroup>
+
+  <Import Project="$(MSBuildToolsPath)\Microsoft.VisualBasic.targets" />
+
+</Project>

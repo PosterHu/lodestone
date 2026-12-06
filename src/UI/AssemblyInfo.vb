@@ -1,0 +1,12 @@
+' Assembly attributes must be written by hand here: the project sets
+' GenerateAssemblyInfo=false, so MSBuild contributes nothing and the 关于 pane
+' read 0.0.0.0 from the CLR default.
+Imports System.Reflection
+Imports System.Runtime.InteropServices
+
+<Assembly: AssemblyTitle("Lodestone")>
+<Assembly: AssemblyProduct("Lodestone")>
+<Assembly: AssemblyDescription("Minecraft 启动器")>
+<Assembly: AssemblyVersion("1.0.0.0")>
+<Assembly: AssemblyFileVersion("1.0.0.0")>
+<Assembly: ComVisible(False)>

@@ -1,0 +1,47 @@
+# Build output
+bin/
+obj/
+[Bb]in/
+[Oo]bj/
+*.dll
+*.exe
+*.pdb
+*.cache
+
+# Visual Studio / Rider
+.vs/
+.idea/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+
+# NuGet (none used today, kept for future)
+packages/
+*.nupkg
+
+# Test artifacts and local scratch
+[Tt]est[Rr]esults/
+*.log
+*.tmp
+
+# Local backups taken before rewriting a file
+_backup_ui/
+
+# Provisioned Java runtimes (JavaProvisioner output; re-downloadable)
+runtime/
+
+# Local game/download data must never be committed
+libraries/
+versions/
+assets/
+cache/
+launcher_profiles.json
+
+# Hand-supplied jars land here; rejections stay local, the README is tracked
+local-libs/*
+!local-libs/README.txt
+
+# Personal build inputs (client id). Only the README is tracked.
+local-secrets/*
+!local-secrets/README.txt

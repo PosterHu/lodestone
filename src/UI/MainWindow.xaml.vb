@@ -1,0 +1,2559 @@
+Imports System
+Imports System.Collections.Generic
+Imports System.IO
+Imports System.Threading
+Imports System.Threading.Tasks
+Imports System.Windows
+Imports System.Windows.Controls
+Imports Microsoft.Win32
+Imports Lodestone.Accounts
+Imports Lodestone.Core
+Imports Lodestone.Downloads
+Imports Lodestone.Instances
+Imports Lodestone.Installer
+Imports Lodestone.Launching
+Imports Lodestone.Modpacks
+Imports Lodestone.Mods
+Imports Lodestone.Versioning
+
+' Two LoaderKind enums exist: Lodestone.Instances.LoaderKind (instance metadata)
+' and Lodestone.Installer.LoaderKind (what the installers accept). Both
+' namespaces are imported here, so the bare name is ambiguous (BC30561).
+' Everything this window passes to an installer is the Installer one.
+Imports LoaderKind = Lodestone.Installer.LoaderKind
+
+Namespace Lodestone.UI
+
+    ''' <summary>
+    ''' The single window. Wiring rules worth knowing before editing:
+    '''
+    ''' - Every service is created per operation, never cached across launches.
+    '''   LaunchService holds a GameProcessMonitor; reusing one instance after a
+    '''   launch would attach handlers twice and report each log line twice.
+    ''' - All work that touches the network or the disk runs on a background
+    '''   thread. Only UI touching code runs on the dispatcher, through SetStatus
+    '''   / AppendLog / RunOnUi. Doing downloads on the UI thread freezes the
+    '''   window for minutes with no repaint and looks like a hang.
+    ''' - The progress callbacks passed to the core library are invoked from that
+    '''   background thread, so they must marshal before touching controls.
+    ''' </summary>
+    Partial Public Class MainWindow
+
+        Private _config As LauncherConfig
+        Private _instances As New List(Of GameInstance)()
+        Private _manifest As VersionManifest = Nothing
+        Private _launcher As LaunchService = Nothing
+        Private _busy As Boolean = False
+        Private _cancelSource As CancellationTokenSource = Nothing
+
+        ' --- download page state -------------------------------------------------
+        ' The search result list is replaced per query, so the offset only has to
+        ' survive between 搜索 and 加载更多.
+        Private _modHits As New List(Of ModSearchHit)()
+        Private _modOffset As Integer = 0
+        Private _modTotal As Integer = 0
+        Private _modQueryUsed As String = ""
+        Private _packPlan As ModpackPlan = Nothing
+        Private _packPlanPath As String = ""
+        ' Guards the version-list fetch against out-of-order replies: clicking
+        ' through several mods quickly starts one request each, and the slow one
+        ' must not overwrite the list for the mod the user is actually on.
+        Private _modVersionToken As Integer = 0
+
+        ' --- account page state --------------------------------------------------
+        ' Sessions are persisted through AccountStore (DPAPI-encrypted), so a
+        ' restart no longer forces a re-login. _accountStore is the in-memory
+        ' view of accounts.dat; every mutation is followed by Save().
+        Private _accountStore As AccountStore = Nothing
+        Private _accountSession As AccountSession = Nothing
+        Private _msRefreshToken As String = ""
+        Private _loginCancellation As CancellationTokenSource = Nothing
+
+        ' --- external (authlib-injector) login -----------------------------------
+        ' The server is kept separately from the session because launching needs
+        ' it for -javaagent even when the session object itself is opaque. Empty
+        ' means "not using external login" and the injector argument is skipped.
+        Private _authlibServer As String = ""
+        Private _authlibInjectorPath As String = ""
+
+        ' --- local mod management ------------------------------------------------
+        ' _localMods is the list bound to the version-settings page. It is rebuilt
+        ' on every refresh; _localModsFor records which instance it belongs to so
+        ' a stale list is never shown against a different instance.
+        Private _localModService As New LocalModService()
+        Private _localMods As New List(Of LocalMod)()
+        Private _localModsFor As String = ""
+
+        Public Sub New()
+            InitializeComponent()
+            AddHandler Loaded, AddressOf OnWindowLoaded
+            AddHandler Closing, AddressOf OnWindowClosing
+            AddHandler BtnNavLaunch.Click, AddressOf OnNavLaunchClick
+            AddHandler BtnNavDownload.Click, AddressOf OnNavDownloadClick
+            AddHandler BtnNavMore.Click, AddressOf OnNavMoreClick
+            AddHandler BtnNavSettings.Click, AddressOf OnNavSettingsClick
+
+            ' PageLaunch is the only page Visible in XAML, so the rail must agree
+            ' at startup or no entry looks active until the first click.
+            HighlightRail(BtnNavLaunch)
+
+            AddHandler BtnRefresh.Click, AddressOf OnRefreshClick
+            AddHandler BtnOpenFolder.Click, AddressOf OnOpenFolderClick
+            AddHandler BtnNewInstance.Click, AddressOf OnNewInstanceClick
+            AddHandler BtnRenameInstance.Click, AddressOf OnRenameInstanceClick
+            AddHandler BtnDeleteInstance.Click, AddressOf OnDeleteInstanceClick
+            AddHandler BtnInstall.Click, AddressOf OnInstallClick
+            AddHandler BtnLaunch.Click, AddressOf OnLaunchClick
+            AddHandler BtnStop.Click, AddressOf OnStopClick
+            AddHandler BtnApply.Click, AddressOf OnApplySettingsClick
+            AddHandler BtnApplyDir.Click, AddressOf OnApplySettingsClick
+            AddHandler BtnBrowseRoot.Click, AddressOf OnBrowseRootClick
+            AddHandler BtnSetCatLaunch.Click, AddressOf OnSetCatLaunchClick
+            AddHandler BtnSetCatDir.Click, AddressOf OnSetCatDirClick
+            AddHandler BtnSetCatAbout.Click, AddressOf OnSetCatAboutClick
+            AddHandler InstanceList.SelectionChanged, AddressOf OnInstanceSelected
+            AddHandler BtnModSearch.Click, AddressOf OnModSearchClick
+            AddHandler BtnModMore.Click, AddressOf OnModMoreClick
+            AddHandler ModList.SelectionChanged, AddressOf OnModSelected
+            AddHandler BtnModInstall.Click, AddressOf OnModInstallClick
+            AddHandler BtnPackBrowse.Click, AddressOf OnPackBrowseClick
+            AddHandler BtnPackInstall.Click, AddressOf OnPackInstallClick
+            AddHandler BtnLoaderQuery.Click, AddressOf OnLoaderQueryClick
+            AddHandler BtnLoaderInstall.Click, AddressOf OnLoaderInstallClick
+            AddHandler BtnSaveClientId.Click, AddressOf OnSaveClientIdClick
+            AddHandler BtnMsLogin.Click, AddressOf OnMsLoginClick
+            AddHandler BtnOfflineLogin.Click, AddressOf OnOfflineLoginClick
+            AddHandler BtnSignOut.Click, AddressOf OnSignOutClick
+            AddHandler BtnOpenDeviceUri.Click, AddressOf OnOpenDeviceUriClick
+            AddHandler AccountList.SelectionChanged, AddressOf OnAccountListSelected
+            AddHandler BtnAccountActivate.Click, AddressOf OnAccountActivateClick
+            AddHandler BtnAccountDelete.Click, AddressOf OnAccountDeleteClick
+
+            ' Launch-page rectangles open the two secondary pages.
+            AddHandler BtnVersionSettings.Click, AddressOf OnVersionSettingsClick
+            AddHandler BtnAccountManage.Click, AddressOf OnAccountManageClick
+            AddHandler BtnBackToLaunch.Click, AddressOf OnBackToLaunchClick
+
+            ' Local mod management (per-version settings page).
+            AddHandler BtnModRefresh.Click, AddressOf OnLocalModRefreshClick
+            AddHandler BtnModCheckUpdates.Click, AddressOf OnLocalModCheckUpdatesClick
+            AddHandler LocalModList.SelectionChanged, AddressOf OnLocalModSelected
+            AddHandler BtnModToggle.Click, AddressOf OnLocalModToggleClick
+            AddHandler BtnModUpdate.Click, AddressOf OnLocalModUpdateClick
+            AddHandler BtnModDelete.Click, AddressOf OnLocalModDeleteClick
+            AddHandler BtnInstSettingsSave.Click, AddressOf OnInstanceSettingsSaveClick
+
+            ' Category rail on the version settings page.
+            AddHandler BtnCatSettings.Click, AddressOf OnCatSettingsClick
+            AddHandler BtnCatMods.Click, AddressOf OnCatModsClick
+            AddHandler BtnCatSaves.Click, AddressOf OnCatSavesClick
+            AddHandler BtnSavesRefresh.Click, AddressOf OnSavesRefreshClick
+            AddHandler BtnSavesFolder.Click, AddressOf OnSavesFolderClick
+
+            ' External (authlib-injector) login.
+            AddHandler BtnAuthlibLogin.Click, AddressOf OnAuthlibLoginClick
+            AddHandler BtnAuthlibDropHint.Click, AddressOf OnAuthlibDropHintClick
+
+            ' Dropping an authlib token file anywhere on the window logs in.
+            AddHandler Me.Drop, AddressOf OnWindowDrop
+            AddHandler Me.DragOver, AddressOf OnWindowDragOver
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' startup
+        ' ------------------------------------------------------------------
+
+        Private Sub OnWindowLoaded(sender As Object, e As RoutedEventArgs)
+            _config = LauncherConfig.Load()
+            TxtPlayer.Text = _config.PlayerName
+            TxtGameRoot.Text = _config.GameRoot
+            TxtMemory.Text = _config.MaxMemoryMb.ToString()
+            TxtWidth.Text = _config.WindowWidth.ToString()
+            TxtHeight.Text = _config.WindowHeight.ToString()
+
+            ' A saved id wins over whatever the environment supplied, because the
+            ' user typed it in this window on purpose. An empty saved value leaves
+            ' the environment/local route untouched.
+            If Not String.IsNullOrWhiteSpace(_config.ClientId) Then
+                MicrosoftAuth.ClientId = _config.ClientId
+            End If
+            ' Show the id that is actually in force, not just what was saved here.
+            ' A local or env build already has one, so an empty box next to a
+            ' "source: compiled-in" label would read as a contradiction.
+            TxtClientId.Text = MicrosoftAuth.ClientId
+
+            LoadAccountStore()
+            RefreshAccountUi()
+
+            SetStatus("正在扫描已安装版本…")
+            ScanInstances()
+
+            FillLoaderKinds()
+
+            ' The manifest is a network call; never let it delay the first paint.
+            Task.Run(Sub() LoadManifestAsync())
+        End Sub
+
+        Private Sub OnWindowClosing(sender As Object, e As System.ComponentModel.CancelEventArgs)
+            Try
+                ' Persist whatever is currently typed, so a user who edits and
+                ' closes without pressing 保存设置 does not lose the change.
+                CaptureSettingsFromUi()
+                _config.Save()
+            Catch
+            End Try
+            CancelPending()
+            CancelLogin()
+            Try
+                If _launcher IsNot Nothing AndAlso _launcher.IsRunning Then _launcher.StopGame()
+            Catch
+            End Try
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' instance scanning
+        ' ------------------------------------------------------------------
+
+        Private Sub ScanInstances()
+            Dim root = _config.GameRoot
+            Try
+                Dim svc As New InstanceService()
+                svc.AddRoot(root)
+                _instances = svc.Scan()
+            Catch ex As Exception
+                _instances = New List(Of GameInstance)()
+                AppendLog("[扫描失败] " & ex.Message)
+            End Try
+
+            Dim previous = TryCast(InstanceList.SelectedItem, GameInstance)
+
+            ' Group by loader so 原版 / Forge / Fabric each collapse on their own.
+            ' The view is rebuilt on every scan (not just re-bound) because
+            ' PropertyGroupDescription belongs to the view; a stale view would keep
+            ' showing groups that no longer exist.
+            InstanceList.ItemsSource = Nothing
+            Dim view As New System.Windows.Data.CollectionViewSource()
+            view.Source = _instances
+            view.GroupDescriptions.Add(
+                New System.Windows.Data.PropertyGroupDescription("LoaderGroupLabel"))
+            view.SortDescriptions.Add(
+                New System.ComponentModel.SortDescription("LoaderSortOrder",
+                    System.ComponentModel.ListSortDirection.Ascending))
+            view.SortDescriptions.Add(
+                New System.ComponentModel.SortDescription("DisplayName",
+                    System.ComponentModel.ListSortDirection.Ascending))
+            InstanceList.ItemsSource = view.View
+
+            If _instances.Count = 0 Then
+                TxtEmpty.Visibility = Visibility.Visible
+                TxtCount.Text = "0 个版本"
+                TxtInstanceTitle.Text = "未选择版本"
+                TxtInstanceSub.Text = "游戏目录：" & root
+            Else
+                TxtEmpty.Visibility = Visibility.Collapsed
+                TxtCount.Text = _instances.Count & " 个版本"
+
+                ' Keep the user's selection across a refresh when it still exists;
+                ' otherwise prefer the last launched version, then the first entry.
+                Dim target As GameInstance = Nothing
+                If previous IsNot Nothing Then
+                    target = _instances.Find(Function(x) String.Equals(x.Name, previous.Name, StringComparison.OrdinalIgnoreCase))
+                End If
+                If target Is Nothing AndAlso Not String.IsNullOrEmpty(_config.LastVersionId) Then
+                    target = _instances.Find(Function(x) String.Equals(x.Name, _config.LastVersionId, StringComparison.OrdinalIgnoreCase))
+                End If
+                If target Is Nothing Then target = _instances(0)
+                InstanceList.SelectedItem = target
+            End If
+
+            UpdateJavaLabel()
+        End Sub
+
+        Private Sub OnInstanceSelected(sender As Object, e As SelectionChangedEventArgs)
+            Dim inst = TryCast(InstanceList.SelectedItem, GameInstance)
+            If inst Is Nothing Then
+                ' Nothing to rename or delete, and leaving the buttons hot would
+                ' invite a click that can only fail.
+                BtnRenameInstance.IsEnabled = False
+                BtnDeleteInstance.IsEnabled = False
+                Return
+            End If
+
+            BtnRenameInstance.IsEnabled = Not _busy
+            BtnDeleteInstance.IsEnabled = Not _busy
+
+            TxtInstanceTitle.Text = inst.DisplayName
+            Dim loaderText = If(inst.HasLoader(), inst.Loader.ToString(), "原版")
+            TxtInstanceSub.Text = "版本 " & inst.VersionId & "  ·  " & loaderText & _
+                                  "  ·  " & inst.RootPath
+
+            ' The mod page installs into whatever instance is selected, so its
+            ' target label has to follow the selection.
+            RefreshModTarget()
+            If String.IsNullOrWhiteSpace(TxtLoaderMc.Text) Then
+                TxtLoaderMc.Text = MinecraftVersionOf(inst)
+            End If
+            RefreshInstanceSettings(inst)
+            RefreshLaunchSummary(inst)
+        End Sub
+
+        ''' <summary>
+        ''' Show what the next launch would actually use. The values are resolved
+        ''' the same way the launch path resolves them, so an instance override
+        ''' appears here even though 设置 holds a different global number.
+        ''' </summary>
+        Private Sub RefreshLaunchSummary(inst As GameInstance)
+            If inst Is Nothing Then
+                TxtLaunchVersion.Text = "未选择"
+                TxtLaunchLoader.Text = "先在左侧选择一个版本。"
+                TxtLaunchMemory.Text = "—"
+                TxtLaunchWindow.Text = "—"
+                TxtLaunchKind.Text = "—"
+                Return
+            End If
+
+            TxtLaunchVersion.Text = inst.DisplayName
+            TxtLaunchLoader.Text = "版本 " & inst.VersionId
+
+            Dim mem = If(inst.MemoryMb > 0, inst.MemoryMb, _config.MaxMemoryMb)
+            Dim w = If(inst.WindowWidth > 0, inst.WindowWidth, _config.WindowWidth)
+            Dim h = If(inst.WindowHeight > 0, inst.WindowHeight, _config.WindowHeight)
+            ' Say where the number came from when it is not the global one: a user
+            ' who edits 设置 and sees no change needs to know why.
+            TxtLaunchMemory.Text = mem & " MB" & If(inst.MemoryMb > 0, "（本实例）", "")
+            TxtLaunchWindow.Text = w & " × " & h & If(inst.WindowWidth > 0 OrElse inst.WindowHeight > 0, "（本实例）", "")
+            TxtLaunchKind.Text = If(inst.HasLoader(), inst.Loader.ToString(), "原版")
+        End Sub
+
+        ''' <summary>
+        ''' Show this instance's overrides, or the inherited globals as greyed
+        ''' placeholders. An empty box means "inherit", and the placeholder is what
+        ''' tells the user what inheriting currently resolves to.
+        ''' </summary>
+        Private Sub RefreshInstanceSettings(inst As GameInstance)
+            If inst Is Nothing Then
+                TxtInstMemory.Text = ""
+                TxtInstWidth.Text = ""
+                TxtInstHeight.Text = ""
+                TxtInstMemory.IsEnabled = False
+                TxtInstWidth.IsEnabled = False
+                TxtInstHeight.IsEnabled = False
+                BtnInstSettingsSave.IsEnabled = False
+                TxtInstSettingsStatus.Text = ""
+                Return
+            End If
+
+            Dim inherited = "继承全局：" & _config.MaxMemoryMb & " MB / " &
+                            _config.WindowWidth & "×" & _config.WindowHeight
+            TxtInstMemory.Text = If(inst.MemoryMb > 0, inst.MemoryMb.ToString(), "")
+            TxtInstWidth.Text = If(inst.WindowWidth > 0, inst.WindowWidth.ToString(), "")
+            TxtInstHeight.Text = If(inst.WindowHeight > 0, inst.WindowHeight.ToString(), "")
+            TxtInstMemory.IsEnabled = True
+            TxtInstWidth.IsEnabled = True
+            TxtInstHeight.IsEnabled = True
+            BtnInstSettingsSave.IsEnabled = True
+
+            TxtInstSettingsStatus.Text = If(inst.HasSettingOverrides(),
+                                            "已设置本实例覆盖值。",
+                                            "当前" & inherited)
+        End Sub
+
+        Private Sub OnInstanceSettingsSaveClick(sender As Object, e As RoutedEventArgs)
+            Dim inst = CurrentInstance()
+            If inst Is Nothing Then
+                TxtInstSettingsStatus.Text = "先到左侧选择一个实例。"
+                Return
+            End If
+
+            ' Blank clears the override rather than freezing today's global value,
+            ' so a later change on 设置 still reaches this instance.
+            inst.MemoryMb = ParseIntOr(TxtInstMemory.Text, 0, 256)
+            inst.WindowWidth = ParseIntOr(TxtInstWidth.Text, 0, 200)
+            inst.WindowHeight = ParseIntOr(TxtInstHeight.Text, 0, 200)
+
+            Try
+                Dim svc As New InstanceService()
+                svc.AddRoot(inst.RootPath)
+                svc.SaveSettings(inst)
+                TxtInstSettingsStatus.Text = If(inst.HasSettingOverrides(),
+                                                "已保存本实例设置。",
+                                                "已清除覆盖，改为继承全局设置。")
+            Catch ex As Exception
+                TxtInstSettingsStatus.Text = "保存失败：" & ex.Message
+            End Try
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' version settings category rail
+        ' ------------------------------------------------------------------
+
+        ''' <summary>
+        ''' One pane at a time on the right, and the active category row filled in
+        ''' the rail. Both halves change together, so a category can never look
+        ''' selected while a different pane is showing.
+        ''' </summary>
+        Private Sub ShowVersionCategory(pane As Grid)
+            For Each g In {PageCatSettings, PageCatMods, PageCatSaves}
+                g.Visibility = If(Object.ReferenceEquals(g, pane), Visibility.Visible, Visibility.Collapsed)
+            Next
+
+            Dim activeBg As New System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Color.FromRgb(&H2F, &H35, &H3D))
+            Dim clear As New System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Colors.Transparent)
+            Dim activeFg As New System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Color.FromRgb(&HF0, &HF2, &HF4))
+            Dim idleFg As New System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Color.FromRgb(&H8A, &H90, &H99))
+
+            For Each pair In {Tuple.Create(BtnCatSettings, PageCatSettings),
+                              Tuple.Create(BtnCatMods, PageCatMods),
+                              Tuple.Create(BtnCatSaves, PageCatSaves)}
+                Dim isActive = Object.ReferenceEquals(pair.Item2, pane)
+                pair.Item1.Background = If(isActive, activeBg, clear)
+                pair.Item1.Foreground = If(isActive, activeFg, idleFg)
+            Next
+        End Sub
+
+        Private Sub OnCatSettingsClick(sender As Object, e As RoutedEventArgs)
+            ShowVersionCategory(PageCatSettings)
+            RefreshInstanceSettings(CurrentInstance())
+        End Sub
+
+        Private Sub OnCatModsClick(sender As Object, e As RoutedEventArgs)
+            ShowVersionCategory(PageCatMods)
+            RefreshLocalMods()
+        End Sub
+
+        Private Sub OnCatSavesClick(sender As Object, e As RoutedEventArgs)
+            ShowVersionCategory(PageCatSaves)
+            RefreshSaves()
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' saves
+        ' ------------------------------------------------------------------
+
+        ''' <summary>
+        ''' One world folder under saves. Only what can be read cheaply is shown:
+        ''' folder name, last write time, total size. Level metadata (level.dat is
+        ''' NBT) or a play-time figure would require parsing each world, which is
+        ''' not worth it for a list that only needs to identify a world.
+        ''' </summary>
+        Public Class SaveEntry
+            Public Property Name As String = ""
+            Public Property FullPath As String = ""
+            Public Property Modified As DateTime = DateTime.MinValue
+            Public Property Size As Long = 0
+
+            Public ReadOnly Property Path As String
+                Get
+                    Return FullPath
+                End Get
+            End Property
+
+            Public ReadOnly Property ModifiedText As String
+                Get
+                    If Modified = DateTime.MinValue Then Return ""
+                    Return Modified.ToString("yyyy-MM-dd HH:mm")
+                End Get
+            End Property
+
+            Public ReadOnly Property SizeText As String
+                Get
+                    If Size < 1024 Then Return Size & " B"
+                    If Size < 1024 * 1024 Then
+                        Return (Size / 1024.0).ToString("0.0", Globalization.CultureInfo.InvariantCulture) & " KB"
+                    End If
+                    If Size < 1024L * 1024 * 1024 Then
+                        Return (Size / (1024.0 * 1024.0)).ToString("0.0", Globalization.CultureInfo.InvariantCulture) & " MB"
+                    End If
+                    Return (Size / (1024.0 * 1024 * 1024)).ToString("0.00", Globalization.CultureInfo.InvariantCulture) & " GB"
+                End Get
+            End Property
+        End Class
+
+        Private Sub RefreshSaves()
+            Dim inst = CurrentInstance()
+            Dim entries As New List(Of SaveEntry)()
+
+            If inst Is Nothing Then
+                SavesList.ItemsSource = entries
+                TxtSavesSummary.Text = ""
+                TxtSavesEmpty.Text = "先到左侧选择一个实例。"
+                TxtSavesEmpty.Visibility = Visibility.Visible
+                TxtSavesStatus.Text = ""
+                Return
+            End If
+
+            Dim dir = inst.SavesDir
+            If Directory.Exists(dir) Then
+                For Each sub_ In Directory.GetDirectories(dir)
+                    Try
+                        Dim info As New DirectoryInfo(sub_)
+                        ' A world folder is only useful if it holds level.dat; loose
+                        ' folders here are usually a half-copied backup.
+                        If Not File.Exists(Path.Combine(sub_, "level.dat")) Then Continue For
+                        entries.Add(New SaveEntry With {
+                            .Name = info.Name,
+                            .FullPath = info.FullName,
+                            .Modified = info.LastWriteTime,
+                            .Size = FolderSize(info)
+                        })
+                    Catch
+                        ' A locked or vanishing folder must not abort the listing.
+                    End Try
+                Next
+            End If
+
+            entries.Sort(Function(a, b) b.Modified.CompareTo(a.Modified))
+            SavesList.ItemsSource = entries
+            TxtSavesSummary.Text = entries.Count & " 个存档"
+
+            If entries.Count = 0 Then
+                TxtSavesEmpty.Text = "这个版本还没有存档。进入游戏创建世界后会出现在这里。"
+                TxtSavesEmpty.Visibility = Visibility.Visible
+            Else
+                TxtSavesEmpty.Visibility = Visibility.Collapsed
+            End If
+
+            TxtSavesStatus.Text = dir
+        End Sub
+
+        Private Shared Function FolderSize(info As DirectoryInfo) As Long
+            Dim total As Long = 0
+            Try
+                For Each f In info.GetFiles("*", SearchOption.AllDirectories)
+                    total += f.Length
+                Next
+            Catch
+                ' Report what was counted rather than failing the whole row.
+            End Try
+            Return total
+        End Function
+
+        Private Sub OnSavesRefreshClick(sender As Object, e As RoutedEventArgs)
+            RefreshSaves()
+            TxtSavesStatus.Text = "已刷新。"
+        End Sub
+
+        Private Sub OnSavesFolderClick(sender As Object, e As RoutedEventArgs)
+            Dim inst = CurrentInstance()
+            If inst Is Nothing Then
+                TxtSavesStatus.Text = "先到左侧选择一个实例。"
+                Return
+            End If
+            Try
+                If Not Directory.Exists(inst.SavesDir) Then Directory.CreateDirectory(inst.SavesDir)
+                Diagnostics.Process.Start("explorer.exe", Convert.ToChar(34) & inst.SavesDir & Convert.ToChar(34))
+            Catch ex As Exception
+                TxtSavesStatus.Text = "无法打开目录：" & ex.Message
+            End Try
+        End Sub
+
+        Private Sub UpdateJavaLabel()
+            Try
+                Dim runtimes = JavaLocator.Discover(_config.GameRoot)
+                If runtimes Is Nothing OrElse runtimes.Count = 0 Then
+                    TxtJava.Text = "未找到（启动时自动下载）"
+                    Return
+                End If
+                Dim usable = runtimes.FindAll(Function(x) x.IsUsable())
+                If usable.Count = 0 Then
+                    TxtJava.Text = "未找到可用的 Java"
+                    Return
+                End If
+                Dim best = usable(0)
+                For Each r In usable
+                    If r.MajorVersion > best.MajorVersion Then best = r
+                Next
+                TxtJava.Text = best.ToString()
+            Catch ex As Exception
+                TxtJava.Text = "检测失败"
+            End Try
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' manifest
+        ' ------------------------------------------------------------------
+
+        Private Sub LoadManifestAsync()
+            Try
+                Dim layout As New GameLayout(_config.GameRoot)
+                Dim bootstrap As New VersionBootstrap(layout)
+                Dim m = bootstrap.FetchManifest(CancellationToken.None)
+                If m Is Nothing Then
+                    RunOnUi(Sub()
+                                SetStatus("无法获取版本列表，请检查网络。已安装版本仍可启动。")
+                            End Sub)
+                    Return
+                End If
+                _manifest = m
+                Dim releases = m.Releases()
+                RunOnUi(Sub()
+                            VersionCombo.ItemsSource = releases
+                            If releases.Count > 0 Then VersionCombo.SelectedIndex = 0
+                            SetStatus("就绪")
+                        End Sub)
+            Catch ex As Exception
+                RunOnUi(Sub() SetStatus("获取版本列表失败：" & ex.Message))
+            End Try
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' install
+        ' ------------------------------------------------------------------
+
+        Private Sub OnInstallClick(sender As Object, e As RoutedEventArgs)
+            If _busy Then Return
+            Dim pick = TryCast(VersionCombo.SelectedItem, VersionSummary)
+            If pick Is Nothing Then
+                MessageBox.Show("请先在版本下拉框中选择要安装的版本。", "Lodestone",
+                                MessageBoxButton.OK, MessageBoxImage.Information)
+                Return
+            End If
+
+            CaptureSettingsFromUi()
+            Dim root = _config.GameRoot
+            Dim versionId = pick.Id
+
+            BeginWork()
+            _cancelSource = New CancellationTokenSource()
+            Dim token = _cancelSource.Token
+
+            Task.Run(Sub()
+                         Try
+                             Dim layout As New GameLayout(root)
+                             Dim bootstrap As New VersionBootstrap(layout)
+
+                             Report(2, "获取版本描述 " & versionId)
+                             Dim jsonPath = bootstrap.EnsureVersionJson(versionId, token,
+                                 Sub(p, msg) Report(p * 0.2, msg))
+                             If String.IsNullOrEmpty(jsonPath) Then
+                                 FinishWork("无法获取该版本的描述文件，安装中止。")
+                                 Return
+                             End If
+
+                             Dim installer As New VanillaInstaller(layout)
+                             ' Local name must not be "report": VB is case-insensitive and
+                             ' would resolve the later Report(...) call to this variable.
+                             Dim installReport = installer.Install(versionId, token,
+                                                                   Sub(p, msg) Report(20 + p * 0.8, msg))
+
+                             If installReport Is Nothing OrElse Not installReport.Success Then
+                                 Dim why = If(installReport Is Nothing, "未知原因", installReport.Message)
+                                 FinishWork("安装未完成：" & why)
+                                 Return
+                             End If
+
+                             RunOnUi(Sub()
+                                         ScanInstances()
+                                         Dim found = _instances.Find(Function(x) String.Equals(x.Name, versionId, StringComparison.OrdinalIgnoreCase))
+                                         If found IsNot Nothing Then InstanceList.SelectedItem = found
+                                     End Sub)
+
+                             FinishWork("安装完成：" & versionId & _
+                                        "（库 " & installReport.LibraryCount & "，资源 " & installReport.AssetCount & "）")
+                         Catch ex As OperationCanceledException
+                             FinishWork("安装已取消。")
+                         Catch ex As Exception
+                             FinishWork("安装出错：" & ex.Message)
+                             AppendLog("[安装异常] " & ex.ToString())
+                         End Try
+                     End Sub)
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' launch
+        ' ------------------------------------------------------------------
+
+        Private Sub OnLaunchClick(sender As Object, e As RoutedEventArgs)
+            If _busy Then Return
+            Dim inst = TryCast(InstanceList.SelectedItem, GameInstance)
+            If inst Is Nothing Then
+                MessageBox.Show("请先选择要启动的版本。", "Lodestone",
+                                MessageBoxButton.OK, MessageBoxImage.Information)
+                Return
+            End If
+
+            CaptureSettingsFromUi()
+            If String.IsNullOrWhiteSpace(_config.PlayerName) Then
+                MessageBox.Show("玩家名不能为空。", "Lodestone",
+                                MessageBoxButton.OK, MessageBoxImage.Warning)
+                Return
+            End If
+
+            _config.LastVersionId = inst.Name
+            _config.Save()
+
+            BeginWork()
+            _cancelSource = New CancellationTokenSource()
+            Dim token = _cancelSource.Token
+
+            Dim opts As New LaunchOptions()
+            opts.VersionId = inst.Name
+            opts.GameDirectory = inst.GameDir
+            opts.PreferredJavaMajor = 0
+            ' Per-instance overrides win; zero means the instance never set one,
+            ' so the global value applies. This is the only place the two scopes
+            ' are combined, which keeps the merge rule in one readable spot.
+            opts.MaxMemoryMb = If(inst.MemoryMb > 0, inst.MemoryMb, _config.MaxMemoryMb)
+            opts.WindowWidth = If(inst.WindowWidth > 0, inst.WindowWidth, _config.WindowWidth)
+            opts.WindowHeight = If(inst.WindowHeight > 0, inst.WindowHeight, _config.WindowHeight)
+            opts.AutoDownloadJava = If(ChkAutoJava.IsChecked.HasValue AndAlso ChkAutoJava.IsChecked.Value, True, False)
+            opts.JavaRuntimeRoot = Path.Combine(_config.GameRoot, "runtime")
+            opts.StartProcess = True
+            opts.WatchProcess = True
+
+            ' Prefer the session the account page established. Falling back to
+            ' offline keeps the launcher usable without ever touching that page,
+            ' which is what a first run looks like.
+            If _accountSession IsNot Nothing AndAlso _accountSession.IsUsable Then
+                opts.Session = _accountSession
+            Else
+                Dim provider As New OfflineAccountProvider(_config.PlayerName)
+                opts.Session = provider.Restore()
+            End If
+
+            ' External login needs the injector on the JVM command line; without
+            ' this argument the account authenticates but the game talks to
+            ' Mojang's session server and the skin site identity is ignored.
+            ' Done here, before BeginWork, because a failed download must show up
+            ' as a launch error rather than a half-started game.
+            If _authlibServer <> "" AndAlso _accountSession IsNot Nothing AndAlso
+               _accountSession.IsUsable Then
+                Dim injectorPath = EnsureAuthlibInjector()
+                If injectorPath = "" Then
+                    MessageBox.Show("外置登录需要 authlib-injector，但下载失败。" & Environment.NewLine &
+                                    "可以用离线身份启动，或检查网络后重试。", "Lodestone",
+                                    MessageBoxButton.OK, MessageBoxImage.Warning)
+                    Return
+                End If
+                Dim provider As New AuthlibAccountProvider(_authlibServer)
+                provider.SetSession(_accountSession)
+                Dim injectArg = provider.GetInjectorArgument(injectorPath)
+                If injectArg <> "" Then
+                    opts.ExtraJvmArgs.Add(injectArg)
+                    AppendLog("[外置登录] 注入皮肤站：" & _authlibServer)
+                End If
+            End If
+
+            Task.Run(Sub()
+                         Try
+                             Dim layout As New GameLayout(_config.GameRoot)
+                             Dim svc As New LaunchService(layout)
+
+                             AddHandler svc.OutputLine, Sub(s, ev) AppendLog(ev.Line)
+                             AddHandler svc.Exited, Sub(s, ev) OnGameExited(ev)
+
+                             _launcher = svc
+                             Dim result = svc.Launch(opts, token, Sub(p, msg) Report(p, msg))
+
+                             If result Is Nothing OrElse Not result.Success Then
+                                 Dim why = If(result Is Nothing, "未知原因", result.Message)
+                                 FinishWork("启动失败：" & why)
+                                 If result IsNot Nothing AndAlso Not String.IsNullOrEmpty(result.CommandLine) Then
+                                     AppendLog("[命令行] " & result.CommandLine)
+                                 End If
+                                 Return
+                             End If
+
+                             RunOnUi(Sub()
+                                         BtnStop.IsEnabled = True
+                                         LaunchProgress.Value = 100
+                                         SetStatus("游戏运行中（" & result.JavaPath & "）")
+                                     End Sub)
+                             AppendLog("[启动] " & result.Message)
+                             AppendLog("[工作目录] " & result.WorkDir)
+                             EndWork(keepStopEnabled:=True)
+                         Catch ex As OperationCanceledException
+                             FinishWork("启动已取消。")
+                         Catch ex As Exception
+                             FinishWork("启动出错：" & ex.Message)
+                             AppendLog("[启动异常] " & ex.ToString())
+                         End Try
+                     End Sub)
+        End Sub
+
+        Private Sub OnGameExited(ev As GameExitEventArgs)
+            RunOnUi(Sub()
+                        BtnStop.IsEnabled = False
+                        LaunchProgress.Value = 0
+                        If ev.LooksNormal Then
+                            SetStatus("游戏已退出（退出码 " & ev.ExitCode & "）")
+                        Else
+                            SetStatus("游戏异常退出（退出码 " & ev.ExitCode & "）")
+                        End If
+                    End Sub)
+
+            Try
+                If ev.CrashReport IsNot Nothing AndAlso ev.CrashReport.HasAnswer Then
+                    AppendLog("")
+                    AppendLog("==== 崩溃分析 ====")
+                    AppendLog(ev.CrashReport.Summary())
+                End If
+            Catch
+            End Try
+            AppendLog("[退出] 退出码 " & ev.ExitCode & "，运行时长 " & ev.RanFor.ToString())
+
+            ' A normal quit is not a crash; only an unsolicited exit earns a dialog.
+            ' WasKilled is the user pressing 结束游戏, which also is not a crash.
+            If ev.LooksNormal OrElse ev.WasKilled Then Return
+
+            ' The analyzer may return Nothing (no report produced), and an Unknown
+            ' verdict is still worth showing: the log tail is often the answer even
+            ' when no rule matched.
+            '
+            ' Exited fires on the monitor's background thread, and a Window built
+            ' there throws (cross-thread) into the Catch below, so the report would
+            ' silently never appear. Marshal first, then construct.
+            Try
+                RunOnUi(Sub()
+                            Try
+                                Dim dlg As New CrashDialog(Me, ev.CrashReport, ev.ExitCode, ev.RanFor, ev.LogPath)
+                                dlg.ShowDialog()
+                            Catch ex As Exception
+                                ' A failure to show the report must never mask the exit itself.
+                                AppendLog("[崩溃弹窗失败] " & ex.Message)
+                            End Try
+                        End Sub)
+            Catch ex As Exception
+                AppendLog("[崩溃弹窗失败] " & ex.Message)
+            End Try
+        End Sub
+
+        Private Sub OnStopClick(sender As Object, e As RoutedEventArgs)
+            Dim svc = _launcher
+            If svc Is Nothing Then Return
+            SetStatus("正在结束游戏…")
+            Task.Run(Sub()
+                         Try
+                             svc.StopGame()
+                         Catch ex As Exception
+                             AppendLog("[结束失败] " & ex.Message)
+                         End Try
+                     End Sub)
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' rail navigation
+        ' ------------------------------------------------------------------
+
+        ' Four rail pages plus two secondary pages live as sibling Grids under
+        ' PageHost; only one is Visible at a time. An earlier version hid a
+        ' TabControl's strip with a custom template, which measured to the right
+        ' size but rendered nothing — a template without the full part structure
+        ' silently swallows content. Explicit visibility has no such failure mode.
+        '
+        ' PageVersionSettings is reached from the launch page rectangle, not from
+        ' the rail, so it is not in the rail list below and the rail stays at four
+        ' entries with 启动 always highlighted while it is open.
+
+        Private Sub OnNavLaunchClick(sender As Object, e As RoutedEventArgs)
+            ShowPage(PageLaunch)
+        End Sub
+
+        Private Sub OnNavDownloadClick(sender As Object, e As RoutedEventArgs)
+            ShowPage(PageDownload)
+        End Sub
+
+        Private Sub OnNavMoreClick(sender As Object, e As RoutedEventArgs)
+            ShowPage(PageMore)
+        End Sub
+
+        Private Sub OnNavSettingsClick(sender As Object, e As RoutedEventArgs)
+            ShowPage(PageSettings)
+            ' Open on 启动 every time: the global defaults are what this page is
+            ' normally opened for, and the rail state must agree with the pane
+            ' that is actually visible.
+            ShowSettingsCategory(PageSetCatLaunch)
+            RefreshAboutPane()
+        End Sub
+
+        Private Sub OnVersionSettingsClick(sender As Object, e As RoutedEventArgs)
+            ShowPage(PageVersionSettings)
+            ' Land on 设置 rather than whatever category was open last: this page is
+            ' reached to change something, and the mod list is one click away.
+            ShowVersionCategory(PageCatSettings)
+            RefreshInstanceSettings(CurrentInstance())
+        End Sub
+
+        Private Sub OnAccountManageClick(sender As Object, e As RoutedEventArgs)
+            ShowAccountPage()
+        End Sub
+
+        Private Sub OnBackToLaunchClick(sender As Object, e As RoutedEventArgs)
+            ShowPage(PageLaunch)
+        End Sub
+
+        ''' <summary>
+        ''' 账号管理 opens 更多 with the 账户 tab selected. Selecting the tab
+        ''' explicitly matters: 更多 remembers whichever tab was last used, so
+        ''' without this the rectangle would sometimes land on 日志.
+        ''' </summary>
+        Private Sub ShowAccountPage()
+            ShowPage(PageMore)
+            MoreTabs.SelectedItem = TabAccount
+        End Sub
+
+        Private Sub ShowPage(page As Grid)
+            For Each g In {PageLaunch, PageDownload, PageMore, PageSettings, PageVersionSettings}
+                g.Visibility = If(Object.ReferenceEquals(g, page), Visibility.Visible, Visibility.Collapsed)
+            Next
+
+            If Object.ReferenceEquals(page, PageDownload) Then
+                HighlightRail(BtnNavDownload)
+            ElseIf Object.ReferenceEquals(page, PageMore) Then
+                HighlightRail(BtnNavMore)
+            ElseIf Object.ReferenceEquals(page, PageSettings) Then
+                HighlightRail(BtnNavSettings)
+            Else
+                ' 启动, and 版本设置 which hangs off it.
+                HighlightRail(BtnNavLaunch)
+            End If
+        End Sub
+
+        ''' <summary>
+        ''' Mark the active rail entry. Done in code rather than an IsChecked-style
+        ''' trigger because these are plain buttons: a ToggleButton would need
+        ''' mutual exclusion to avoid two entries looking active at once.
+        ''' </summary>
+        Private Sub HighlightRail(active As Button)
+            Dim activeBg As New System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Color.FromRgb(&H1B, &H1D, &H21))
+            Dim activeFg As New System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Color.FromRgb(&HE6, &HE8, &HEB))
+            Dim idleFg As New System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Color.FromRgb(&H8A, &H90, &H99))
+
+            For Each b In {BtnNavLaunch, BtnNavDownload, BtnNavMore, BtnNavSettings}
+                ' 'on' is a VB keyword (On Error), so it cannot be a local name.
+                Dim isActive As Boolean = Object.ReferenceEquals(b, active)
+                If isActive Then
+                    b.Background = activeBg
+                    b.Foreground = activeFg
+                Else
+                    b.Background = System.Windows.Media.Brushes.Transparent
+                    b.Foreground = idleFg
+                End If
+            Next
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' settings
+        ' ------------------------------------------------------------------
+
+        Private Sub OnRefreshClick(sender As Object, e As RoutedEventArgs)
+            ScanInstances()
+        End Sub
+
+        Private Sub OnOpenFolderClick(sender As Object, e As RoutedEventArgs)
+            Try
+                Dim root = If(_config Is Nothing, LauncherConfig.DefaultGameRoot(), _config.GameRoot)
+                If Not Directory.Exists(root) Then Directory.CreateDirectory(root)
+                Diagnostics.Process.Start("explorer.exe", Convert.ToChar(34) & root & Convert.ToChar(34))
+            Catch ex As Exception
+                SetStatus("无法打开目录：" & ex.Message)
+            End Try
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' instance management
+        ' ------------------------------------------------------------------
+
+        ''' <summary>
+        ''' Create an instance by copying an installed version.
+        ''' <para>
+        ''' "New instance" cannot mean "new empty folder": Scan() only lists folders
+        ''' that carry a matching &lt;name&gt;.json, so an empty folder would be invisible
+        ''' and unlaunchable. A new instance is therefore a copy of something already
+        ''' installed, which is also what a user wants when they clone a modded setup.
+        ''' </para>
+        ''' </summary>
+        Private Sub OnNewInstanceClick(sender As Object, e As RoutedEventArgs)
+            If _busy Then Return
+
+            If _instances.Count = 0 Then
+                MessageBox.Show("还没有任何版本可以复制。请先在右侧「下载」页安装一个版本。", "Lodestone",
+                                MessageBoxButton.OK, MessageBoxImage.Information)
+                Return
+            End If
+
+            ' The selected instance is the natural base; a first-time user with
+            ' nothing selected gets the newest listed entry instead of a dead end.
+            Dim baseInst = CurrentInstance()
+            If baseInst Is Nothing Then baseInst = _instances(0)
+
+            Dim suggested = baseInst.DisplayName & " 副本"
+            Dim name = PromptDialog.Ask(Me, "新建实例",
+                                        "以「" & baseInst.DisplayName & "」为基础复制一个新实例",
+                                        suggested, "创建",
+                                        "会复制该版本的 json 与 jar，不动原来的实例。")
+            If name Is Nothing Then Return
+
+            CaptureSettingsFromUi()
+            Dim root = _config.GameRoot
+            Dim baseVersionId = baseInst.Name
+
+            BeginWork()
+            Task.Run(Sub()
+                         Try
+                             Dim svc As New InstanceService()
+                             svc.AddRoot(root)
+                             Dim created = svc.Create(root, name, baseVersionId)
+
+                             RunOnUi(Sub()
+                                         ScanInstances()
+                                         Dim found = _instances.Find(Function(x) String.Equals(x.Name, created.Name, StringComparison.OrdinalIgnoreCase))
+                                         If found IsNot Nothing Then InstanceList.SelectedItem = found
+                                     End Sub)
+                             SetStatus("已创建实例：" & created.Name)
+                         Catch ex As Exception
+                             RunOnUi(Sub()
+                                         MessageBox.Show("创建实例失败：" & ex.Message, "Lodestone",
+                                                         MessageBoxButton.OK, MessageBoxImage.Warning)
+                                     End Sub)
+                         Finally
+                             EndWork()
+                         End Try
+                     End Sub)
+        End Sub
+
+        Private Sub OnRenameInstanceClick(sender As Object, e As RoutedEventArgs)
+            If _busy Then Return
+            Dim inst = CurrentInstance()
+            If inst Is Nothing Then Return
+
+            Dim name = PromptDialog.Ask(Me, "重命名实例", "新的实例名", inst.DisplayName, "重命名",
+                                        "文件夹名就是启动器里的版本 id，会一起改掉；存档与模组目录不变。")
+            If name Is Nothing Then Return
+            If String.Equals(name, inst.Name, StringComparison.Ordinal) Then Return
+
+            CaptureSettingsFromUi()
+            BeginWork()
+            Task.Run(Sub()
+                         Try
+                             Dim svc As New InstanceService()
+                             svc.AddRoot(inst.RootPath)
+                             Dim renamed = svc.Rename(inst, name)
+
+                             RunOnUi(Sub()
+                                         ScanInstances()
+                                         Dim found = _instances.Find(Function(x) String.Equals(x.Name, renamed.Name, StringComparison.OrdinalIgnoreCase))
+                                         If found IsNot Nothing Then InstanceList.SelectedItem = found
+                                     End Sub)
+                             SetStatus("已重命名为：" & renamed.Name)
+                         Catch ex As Exception
+                             RunOnUi(Sub()
+                                         MessageBox.Show("重命名失败：" & ex.Message, "Lodestone",
+                                                         MessageBoxButton.OK, MessageBoxImage.Warning)
+                                     End Sub)
+                         Finally
+                             EndWork()
+                         End Try
+                     End Sub)
+        End Sub
+
+        Private Sub OnDeleteInstanceClick(sender As Object, e As RoutedEventArgs)
+            If _busy Then Return
+            Dim inst = CurrentInstance()
+            If inst Is Nothing Then Return
+
+            ' Deleting removes the whole version folder: jar, json, and anything a
+            ' user put inside it. This is the most destructive button in the window,
+            ' so the confirmation names the folder and defaults to Cancel.
+            Dim text = "确定删除实例「" & inst.DisplayName & "」？" & Environment.NewLine & Environment.NewLine &
+                       "将删除目录：" & Environment.NewLine & inst.VersionsDir & "\" & inst.Name & Environment.NewLine & Environment.NewLine &
+                       "此操作不可撤销（不会进回收站）。"
+            Dim answer = MessageBox.Show(text, "删除实例",
+                                         MessageBoxButton.OKCancel, MessageBoxImage.Warning,
+                                         MessageBoxResult.Cancel)
+            If answer <> MessageBoxResult.OK Then Return
+
+            BeginWork()
+            Task.Run(Sub()
+                         Try
+                             Dim svc As New InstanceService()
+                             svc.AddRoot(inst.RootPath)
+                             svc.Delete(inst)
+
+                             RunOnUi(Sub()
+                                         ' The deleted version must not stay as LastVersionId, or
+                                         ' the next scan tries to preselect a folder that is gone.
+                                         If String.Equals(_config.LastVersionId, inst.Name, StringComparison.OrdinalIgnoreCase) Then
+                                             _config.LastVersionId = ""
+                                             _config.Save()
+                                         End If
+                                         ScanInstances()
+                                     End Sub)
+                             SetStatus("已删除实例：" & inst.Name)
+                         Catch ex As Exception
+                             RunOnUi(Sub()
+                                         MessageBox.Show("删除失败：" & ex.Message, "Lodestone",
+                                                         MessageBoxButton.OK, MessageBoxImage.Warning)
+                                     End Sub)
+                         Finally
+                             EndWork()
+                         End Try
+                     End Sub)
+        End Sub
+
+        Private Sub OnApplySettingsClick(sender As Object, e As RoutedEventArgs)
+            CaptureSettingsFromUi()
+            _config.Save()
+            ScanInstances()
+            RefreshLaunchSummary(CurrentInstance())
+            SetStatus("设置已保存。")
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' launcher settings category rail
+        ' ------------------------------------------------------------------
+
+        Private Sub ShowSettingsCategory(pane As FrameworkElement)
+            For Each g In {PageSetCatLaunch, PageSetCatDir, PageSetCatAbout}
+                g.Visibility = If(Object.ReferenceEquals(g, pane), Visibility.Visible, Visibility.Collapsed)
+            Next
+
+            Dim activeBg As New System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Color.FromRgb(&H2F, &H35, &H3D))
+            Dim clear As New System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Colors.Transparent)
+            Dim activeFg As New System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Color.FromRgb(&HF0, &HF2, &HF4))
+            Dim idleFg As New System.Windows.Media.SolidColorBrush(
+                System.Windows.Media.Color.FromRgb(&H8A, &H90, &H99))
+
+            For Each pair In {Tuple.Create(BtnSetCatLaunch, CType(PageSetCatLaunch, FrameworkElement)),
+                              Tuple.Create(BtnSetCatDir, CType(PageSetCatDir, FrameworkElement)),
+                              Tuple.Create(BtnSetCatAbout, CType(PageSetCatAbout, FrameworkElement))}
+                Dim isActive = Object.ReferenceEquals(pair.Item2, pane)
+                pair.Item1.Background = If(isActive, activeBg, clear)
+                pair.Item1.Foreground = If(isActive, activeFg, idleFg)
+            Next
+        End Sub
+
+        Private Sub OnSetCatLaunchClick(sender As Object, e As RoutedEventArgs)
+            ShowSettingsCategory(PageSetCatLaunch)
+        End Sub
+
+        Private Sub OnSetCatDirClick(sender As Object, e As RoutedEventArgs)
+            ShowSettingsCategory(PageSetCatDir)
+        End Sub
+
+        Private Sub OnSetCatAboutClick(sender As Object, e As RoutedEventArgs)
+            ShowSettingsCategory(PageSetCatAbout)
+        End Sub
+
+        Private Sub OnBrowseRootClick(sender As Object, e As RoutedEventArgs)
+            ' WinForms is referenced only for this dialog; it is the sole folder
+            ' picker on .NET Framework 4.8.
+            Using dlg As New System.Windows.Forms.FolderBrowserDialog()
+                dlg.Description = "选择存放 versions / mods / saves 的游戏目录"
+                dlg.ShowNewFolderButton = True
+                Dim current = If(TxtGameRoot.Text, "").Trim()
+                If Directory.Exists(current) Then dlg.SelectedPath = current
+                If dlg.ShowDialog() = System.Windows.Forms.DialogResult.OK Then
+                    TxtGameRoot.Text = dlg.SelectedPath
+                End If
+            End Using
+        End Sub
+
+        ''' <summary>
+        ''' Populate the 关于 pane. Kept in code because the values come from the
+        ''' running assembly and the config location, not from markup.
+        ''' </summary>
+        Private Sub RefreshAboutPane()
+            Dim ver = ""
+            Try
+                ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString()
+            Catch
+                ver = "未知"
+            End Try
+            TxtAboutVersion.Text = "版本 " & ver
+            TxtAboutConfig.Text = LauncherConfig.ConfigPath()
+        End Sub
+
+        Private Sub CaptureSettingsFromUi()
+            If _config Is Nothing Then Return
+            Dim name = If(TxtPlayer.Text, "").Trim()
+            If name.Length > 0 Then _config.PlayerName = name
+
+            Dim root = If(TxtGameRoot.Text, "").Trim()
+            If root.Length > 0 Then _config.GameRoot = root
+
+            _config.MaxMemoryMb = ParseIntOr(TxtMemory.Text, _config.MaxMemoryMb, 256)
+            _config.WindowWidth = ParseIntOr(TxtWidth.Text, _config.WindowWidth, 200)
+            _config.WindowHeight = ParseIntOr(TxtHeight.Text, _config.WindowHeight, 200)
+        End Sub
+
+        Private Shared Function ParseIntOr(text As String, fallback As Integer, minimum As Integer) As Integer
+            Dim value As Integer = 0
+            If Integer.TryParse(If(text, "").Trim(), value) AndAlso value >= minimum Then Return value
+            Return fallback
+        End Function
+
+        ' ------------------------------------------------------------------
+        ' account page
+        ' ------------------------------------------------------------------
+
+        ''' <summary>
+        ''' Reflect the live account state. Called after every login action so the
+        ''' labels never disagree with what the next launch would actually use.
+        ''' </summary>
+        Private Sub RefreshAccountUi()
+            Dim hasSession = _accountSession IsNot Nothing AndAlso _accountSession.IsUsable
+            If hasSession Then
+                TxtAccountName.Text = _accountSession.UserName
+                Dim kind = If(_accountSession.UserType = "msa", "微软正版", "离线")
+                TxtAccountDetail.Text = kind & " · UUID " & _accountSession.Uuid
+            Else
+                TxtAccountName.Text = "未登录"
+                TxtAccountDetail.Text = "启动游戏时将使用上方「玩家名」作为离线身份。"
+            End If
+
+            BtnSignOut.IsEnabled = hasSession
+            RefreshAccountList()
+
+            Select Case MicrosoftAuth.ClientIdSource
+                Case "env"
+                    TxtClientIdSource.Text = "当前来源：环境变量（LODESTONE_MS_CLIENT_ID）"
+                Case "local"
+                    TxtClientIdSource.Text = "当前来源：本机构建内嵌（local-secrets）"
+                Case "settings"
+                    TxtClientIdSource.Text = "当前来源：本窗口保存的设置"
+                Case Else
+                    TxtClientIdSource.Text = "尚未配置。正版登录需要你自己的 Azure 应用 ID；留空时正版登录不可用，离线登录不受影响。"
+            End Select
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' saved accounts
+        ' ------------------------------------------------------------------
+
+        Private Sub LoadAccountStore()
+            _accountStore = AccountStore.Load()
+
+            ' Restore the active account's session so a restart does not force a
+            ' re-login. Failure here is not fatal: the page just shows 未登录.
+            Try
+                Dim active = _accountStore.Active
+                If active IsNot Nothing Then
+                    Dim provider = AccountStore.CreateProvider(active)
+                    If provider IsNot Nothing Then
+                        Dim session = provider.Restore()
+                        If session IsNot Nothing AndAlso session.IsUsable Then
+                            _accountSession = session
+                            Dim ms = TryCast(provider, MicrosoftAccountProvider)
+                            If ms IsNot Nothing AndAlso ms.HasRefreshToken Then
+                                _msRefreshToken = active.RefreshToken
+                            End If
+                        End If
+                    End If
+                End If
+            Catch ex As Exception
+                AppendLog("[账户] 恢复会话失败：" & ex.Message)
+            End Try
+
+            If Not String.IsNullOrEmpty(_accountStore.LoadError) Then
+                SetAccountMessage(_accountStore.LoadError)
+            End If
+        End Sub
+
+        Private Sub RefreshAccountList()
+            If _accountStore Is Nothing Then Return
+
+            Dim rows As New List(Of SavedAccount)()
+            rows.AddRange(_accountStore.Accounts)
+            ' Newest-used first: the account someone wants is nearly always the
+            ' one they touched last.
+            rows.Sort(Function(a, b) b.LastUsedUnix.CompareTo(a.LastUsedUnix))
+
+            AccountList.ItemsSource = Nothing
+            AccountList.ItemsSource = rows
+            TxtAccountListEmpty.Visibility = If(rows.Count = 0, Visibility.Visible, Visibility.Collapsed)
+
+            Dim active = _accountStore.Active
+            If active IsNot Nothing Then
+                Dim hit = rows.Find(Function(a) String.Equals(a.Id, active.Id, StringComparison.Ordinal))
+                If hit IsNot Nothing Then AccountList.SelectedItem = hit
+            End If
+            UpdateAccountButtons()
+        End Sub
+
+        Private Sub UpdateAccountButtons()
+            Dim picked = TryCast(AccountList.SelectedItem, SavedAccount)
+            Dim active = If(_accountStore Is Nothing, Nothing, _accountStore.Active)
+            BtnAccountDelete.IsEnabled = picked IsNot Nothing
+            ' Activating the account that is already current is a no-op, so the
+            ' button stays off rather than inviting a pointless click.
+            BtnAccountActivate.IsEnabled = picked IsNot Nothing AndAlso
+                                           (active Is Nothing OrElse
+                                            Not String.Equals(picked.Id, active.Id, StringComparison.Ordinal))
+        End Sub
+
+        Private Sub OnAccountListSelected(sender As Object, e As SelectionChangedEventArgs)
+            UpdateAccountButtons()
+        End Sub
+
+        Private Sub OnAccountActivateClick(sender As Object, e As RoutedEventArgs)
+            Dim picked = TryCast(AccountList.SelectedItem, SavedAccount)
+            If picked Is Nothing OrElse _accountStore Is Nothing Then Return
+
+            _accountStore.SetActive(picked.Id)
+            _accountStore.Save()
+            ApplySavedAccountAsSession(picked)
+            SetAccountMessage("已切换到：" & picked.Display)
+            RefreshAccountUi()
+        End Sub
+
+        Private Sub OnAccountDeleteClick(sender As Object, e As RoutedEventArgs)
+            Dim picked = TryCast(AccountList.SelectedItem, SavedAccount)
+            If picked Is Nothing OrElse _accountStore Is Nothing Then Return
+
+            ' Deleting a saved account destroys its stored tokens. That is
+            ' recoverable only by logging in again, so it gets a confirmation.
+            Dim answer = MessageBox.Show("删除已保存的账户「" & picked.UserName & "」？\n\n只删除本机保存的登录信息，不影响微软账号本身。",
+                                          "Lodestone", MessageBoxButton.OKCancel, MessageBoxImage.Warning)
+            If answer <> MessageBoxResult.OK Then Return
+
+            Dim wasActive = String.Equals(_accountStore.ActiveId, picked.Id, StringComparison.Ordinal)
+            _accountStore.Remove(picked.Id)
+            _accountStore.Save()
+
+            If wasActive Then
+                _accountSession = Nothing
+                _msRefreshToken = ""
+                Dim nextActive = _accountStore.Active
+                If nextActive IsNot Nothing Then ApplySavedAccountAsSession(nextActive)
+            End If
+
+            SetAccountMessage("已删除账户：" & picked.UserName)
+            RefreshAccountUi()
+        End Sub
+
+        ''' <summary>
+        ''' Point the live session at a stored record without a network round trip.
+        ''' Tokens may be stale, so an expired one is flagged rather than silently
+        ''' used for a launch.
+        ''' </summary>
+        Private Sub ApplySavedAccountAsSession(account As SavedAccount)
+            If account Is Nothing Then Return
+            Try
+                Dim provider = AccountStore.CreateProvider(account)
+                If provider Is Nothing Then Return
+                Dim session = provider.Restore()
+                _accountSession = session
+                Dim ms = TryCast(provider, MicrosoftAccountProvider)
+                If ms IsNot Nothing Then _msRefreshToken = account.RefreshToken
+                If session Is Nothing Then
+                    SetAccountMessage("账户「" & account.UserName & "」需要重新登录。")
+                ElseIf account.TokenExpired() Then
+                    SetAccountMessage("已切换到「" & account.UserName & "」，令牌已过期，启动时会尝试刷新。")
+                End If
+            Catch ex As Exception
+                SetAccountMessage("切换账户失败：" & ex.Message)
+            End Try
+        End Sub
+
+        ''' <summary>
+        ''' Persist a freshly obtained session. Called from every login path so the
+        ''' account list reflects what actually works.
+        ''' </summary>
+        Private Sub RememberSession(kind As AccountKind, session As AccountSession,
+                                    Optional refreshToken As String = "",
+                                    Optional server As String = "")
+            If session Is Nothing OrElse _accountStore Is Nothing Then Return
+            Try
+                Dim record = AccountStore.FromSession(kind, session, refreshToken, server)
+                If record Is Nothing Then Return
+                Dim stored = _accountStore.Upsert(record)
+                If Not _accountStore.Save() Then
+                    SetAccountMessage("账户已在本次运行中生效，但保存失败：" & _accountStore.SaveError)
+                End If
+            Catch ex As Exception
+                AppendLog("[账户] 保存失败：" & ex.Message)
+            End Try
+        End Sub
+
+
+        Private Sub SetAccountMessage(text As String)
+            RunOnUi(Sub() TxtAccountMessage.Text = If(text, ""))
+        End Sub
+
+        Private Sub OnSaveClientIdClick(sender As Object, e As RoutedEventArgs)
+            Dim typed = If(TxtClientId.Text, "").Trim()
+            _config.ClientId = typed
+            _config.Save()
+
+            If typed.Length = 0 Then
+                ' Clearing the box must restore the environment fallback rather
+                ' than leave the previous runtime value in place.
+                MicrosoftAuth.ResetClientId()
+                TxtClientId.Text = MicrosoftAuth.ClientId
+                SetAccountMessage(If(MicrosoftAuth.HasClientId,
+                                     "已清空本窗口设置，回到「" & MicrosoftAuth.ClientIdSource & "」来源。",
+                                     "已清空，当前没有任何 Client ID。"))
+            Else
+                MicrosoftAuth.ClientId = typed
+                If MicrosoftAuth.IsLegacyClientId Then
+                    SetAccountMessage("已保存。注意：这是旧版 16 位应用 ID，登录会走 login.live.com 的旧端点。")
+                Else
+                    SetAccountMessage("已保存。")
+                End If
+            End If
+            RefreshAccountUi()
+        End Sub
+
+        Private Sub OnMsLoginClick(sender As Object, e As RoutedEventArgs)
+            If MicrosoftAuth.HasClientId = False Then
+                ' Refusing here is the whole point: without an id the first
+                ' network call returns an opaque OAuth error that reads like a
+                ' network fault. Tell the user what is actually missing.
+                SetAccountMessage("未配置 Client ID。请在上方填入你的 Azure 应用 ID 并保存后再试；离线登录无需此设置。")
+                Return
+            End If
+
+            BtnMsLogin.IsEnabled = False
+            BtnOfflineLogin.IsEnabled = False
+            PanelDeviceCode.Visibility = Visibility.Collapsed
+            TxtDeviceCode.Text = ""
+            TxtDeviceUri.Text = ""
+            SetAccountMessage("正在请求设备码…")
+
+            CancelLogin()
+            _loginCancellation = New CancellationTokenSource()
+            Dim token = _loginCancellation.Token
+
+            ' The device-code wait is minutes long. It must not run on the UI
+            ' thread or the window stops repainting and looks hung.
+            Task.Run(Sub()
+                         Try
+                             Dim prompt = MicrosoftAuth.RequestDeviceCode(token)
+                             If prompt Is Nothing Then
+                                 RunOnUi(Sub()
+                                             If token.IsCancellationRequested Then
+                                                 SetAccountMessage("登录已取消。")
+                                             Else
+                                                 SetAccountMessage("无法获取设备码：请确认网络可用，且 Client ID 是有效的 Azure 应用 ID。")
+                                             End If
+                                             EndLoginUi()
+                                         End Sub)
+                                 Return
+                             End If
+
+                             ' Show the code before polling, otherwise the user is
+                             ' left waiting for something to type.
+                             RunOnUi(Sub()
+                                         TxtDeviceUri.Text = prompt.VerificationUri
+                                         TxtDeviceCode.Text = prompt.UserCode
+                                         PanelDeviceCode.Visibility = Visibility.Visible
+                                         SetAccountMessage("请在浏览器中打开上面的地址并输入代码。")
+                                     End Sub)
+
+                             Dim result = MicrosoftAuth.PollForToken(prompt, token,
+                                                                    Sub(msg) RunOnUi(Sub() TxtAccountMessage.Text = msg))
+                             If result Is Nothing OrElse String.IsNullOrEmpty(result.AccessToken) Then
+                                 Dim why = If(result Is Nothing, "登录失败", result.ErrorMessage)
+                                 RunOnUi(Sub()
+                                             SetAccountMessage(why)
+                                             EndLoginUi()
+                                         End Sub)
+                                 Return
+                             End If
+
+                             Dim chain = MicrosoftAuth.CompleteChain(result.AccessToken, result.RefreshToken, token,
+                                                                     Sub(msg) RunOnUi(Sub() TxtAccountMessage.Text = msg))
+                             If Not chain.Success Then
+                                 RunOnUi(Sub()
+                                             SetAccountMessage(If(chain.ErrorMessage, "登录失败"))
+                                             EndLoginUi()
+                                         End Sub)
+                                 Return
+                             End If
+
+                             _accountSession = chain.Session
+                             _msRefreshToken = chain.RefreshToken
+                             RunOnUi(Sub()
+                                         ' Persist before the UI refresh so the list already
+                                         ' contains the account it is about to render.
+                                         RememberSession(AccountKind.Microsoft, chain.Session, chain.RefreshToken)
+                                         PanelDeviceCode.Visibility = Visibility.Collapsed
+                                         SetAccountMessage("登录成功：" & chain.Session.UserName)
+                                         RefreshAccountUi()
+                                         EndLoginUi()
+                                     End Sub)
+                         Catch ex As OperationCanceledException
+                             RunOnUi(Sub()
+                                         SetAccountMessage("登录已取消。")
+                                         EndLoginUi()
+                                     End Sub)
+                         Catch ex As Exception
+                             RunOnUi(Sub()
+                                         SetAccountMessage("登录出错：" & ex.Message)
+                                         EndLoginUi()
+                                     End Sub)
+                         End Try
+                     End Sub)
+        End Sub
+
+        Private Sub EndLoginUi()
+            BtnMsLogin.IsEnabled = True
+            BtnOfflineLogin.IsEnabled = True
+            RefreshAccountUi()
+        End Sub
+
+        Private Sub CancelLogin()
+            Try
+                If _loginCancellation IsNot Nothing Then _loginCancellation.Cancel()
+            Catch
+            End Try
+            _loginCancellation = Nothing
+        End Sub
+
+        Private Sub OnOfflineLoginClick(sender As Object, e As RoutedEventArgs)
+            Dim name = If(TxtPlayer.Text, "").Trim()
+            If name.Length = 0 Then
+                SetAccountMessage("请先在上方「玩家名」里填一个名字。")
+                Return
+            End If
+            ' Offline identity is derived from the name, so rebinding it here is
+            ' what makes the account page agree with the launch path.
+            Dim provider As New OfflineAccountProvider(name)
+            _accountSession = provider.Restore()
+            _msRefreshToken = ""
+            ' An offline session must not inherit a previous authlib server, or the
+            ' launch path would inject a skin site for an account that is not on it.
+            _authlibServer = ""
+            PanelDeviceCode.Visibility = Visibility.Collapsed
+            RememberSession(AccountKind.Offline, _accountSession)
+            SetAccountMessage("已使用离线身份：" & name)
+            RefreshAccountUi()
+        End Sub
+
+        Private Sub OnSignOutClick(sender As Object, e As RoutedEventArgs)
+            CancelLogin()
+            _accountSession = Nothing
+            _msRefreshToken = ""
+            PanelDeviceCode.Visibility = Visibility.Collapsed
+            TxtDeviceCode.Text = ""
+            TxtDeviceUri.Text = ""
+            SetAccountMessage("已退出登录。")
+            RefreshAccountUi()
+        End Sub
+
+        Private Sub OnOpenDeviceUriClick(sender As Object, e As RoutedEventArgs)
+            Dim uri = If(TxtDeviceUri.Text, "").Trim()
+            If uri.Length = 0 Then Return
+            Try
+                Diagnostics.Process.Start(uri)
+            Catch ex As Exception
+                SetAccountMessage("无法打开浏览器，请手动复制地址：" & uri)
+            End Try
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' ui plumbing
+        ' ------------------------------------------------------------------
+
+        ' ------------------------------------------------------------------
+        ' download page: shared helpers
+        ' ------------------------------------------------------------------
+
+        ''' <summary>
+        ''' The scanned instance keeps the folder name in VersionId ("1.20.1-forge-47.2.0"),
+        ''' because Scan has no metadata to split it with. Modrinth and the installers
+        ''' want the bare Minecraft version, which is always the first dash token.
+        ''' </summary>
+        Private Shared Function MinecraftVersionOf(inst As GameInstance) As String
+            If inst Is Nothing Then Return ""
+            Dim id = If(inst.VersionId, "")
+            If String.IsNullOrWhiteSpace(id) Then Return ""
+            Dim cut = id.IndexOf("-"c)
+            If cut > 0 Then Return id.Substring(0, cut)
+            Return id
+        End Function
+
+        Private Shared Function ParseLoaderKind(text As String) As LoaderKind
+            Select Case If(text, "").Trim().ToLowerInvariant()
+                Case "forge" : Return LoaderKind.Forge
+                Case "neoforge" : Return LoaderKind.NeoForge
+                Case "fabric" : Return LoaderKind.Fabric
+                Case "quilt" : Return LoaderKind.Quilt
+                Case "liteloader" : Return LoaderKind.LiteLoader
+                Case "optifine" : Return LoaderKind.OptiFine
+                Case Else : Return LoaderKind.Vanilla
+            End Select
+        End Function
+
+        Private Sub AppendDownloadLog(line As String)
+            If line Is Nothing Then Return
+            RunOnUi(Sub()
+                        If DownloadLog.Text.Length > 20000 Then DownloadLog.Clear()
+                        DownloadLog.AppendText(line & Convert.ToChar(13) & Convert.ToChar(10))
+                        DownloadLog.ScrollToEnd()
+                    End Sub)
+        End Sub
+
+        Private Sub FillLoaderKinds()
+            Dim kinds = {LoaderKind.Forge, LoaderKind.NeoForge, LoaderKind.Fabric, LoaderKind.Quilt}
+            LoaderKindCombo.ItemsSource = kinds
+            LoaderKindCombo.SelectedIndex = 0
+        End Sub
+
+        ''' <summary>
+        ''' Make a Minecraft version launchable: fetch its description, then let
+        ''' VanillaInstaller pull the jar, libraries and assets. LoaderInstaller
+        ''' only overlays an existing parent, so this must run first.
+        ''' </summary>
+        Private Function EnsureVanillaInstalled(layout As GameLayout, mcVersion As String,
+                                                token As CancellationToken,
+                                                report As Action(Of Double, String)) As Boolean
+            If File.Exists(layout.VersionJsonPath(mcVersion)) Then Return True
+
+            report(2, "获取原版 " & mcVersion & " 描述")
+            Dim bootstrap As New VersionBootstrap(layout)
+            Dim jsonPath = bootstrap.EnsureVersionJson(mcVersion, token,
+                                                       Sub(p, msg) report(2 + p * 0.1, msg))
+            If String.IsNullOrEmpty(jsonPath) Then
+                report(0, "无法获取原版 " & mcVersion & " 的描述文件（网络或版本号有误）")
+                Return False
+            End If
+
+            report(12, "安装原版 " & mcVersion)
+            Dim vanilla As New VanillaInstaller(layout)
+            Dim vr = vanilla.Install(mcVersion, token, Sub(p, msg) report(12 + p * 0.45, msg))
+            If vr Is Nothing OrElse Not vr.Success Then
+                report(0, "原版安装失败：" & If(vr Is Nothing, "未知原因", vr.Message))
+                Return False
+            End If
+            Return True
+        End Function
+
+        ' ------------------------------------------------------------------
+        ' download page: mods
+        ' ------------------------------------------------------------------
+
+        Private Function CurrentInstance() As GameInstance
+            Return TryCast(InstanceList.SelectedItem, GameInstance)
+        End Function
+
+        Private Sub RefreshModTarget()
+            Dim inst = CurrentInstance()
+            If inst Is Nothing Then
+                TxtModInstance.Text = "（未选择实例）"
+                TxtModTarget.Text = ""
+                Return
+            End If
+            Dim loaderText = If(inst.HasLoader(), inst.Loader.ToString(), "原版")
+            TxtModInstance.Text = inst.DisplayName & " · " & loaderText
+            TxtModTarget.Text = MinecraftVersionOf(inst) & " / " & loaderText
+        End Sub
+
+        Private Sub OnModSearchClick(sender As Object, e As RoutedEventArgs)
+            If _busy Then Return
+            Dim inst = CurrentInstance()
+            If inst Is Nothing Then
+                TxtModStatus.Text = "请先在左侧选择要安装到的实例。"
+                Return
+            End If
+            If Not inst.HasLoader() Then
+                TxtModStatus.Text = "原版没有模组加载器，装不了模组。请先装 Forge / Fabric 等加载器。"
+                Return
+            End If
+
+            _modOffset = 0
+            _modQueryUsed = If(TxtModQuery.Text, "").Trim()
+            ModList.ItemsSource = Nothing
+            _modHits.Clear()
+            RunModSearch(reset:=True)
+        End Sub
+
+        Private Sub OnModMoreClick(sender As Object, e As RoutedEventArgs)
+            If _busy Then Return
+            If _modHits.Count = 0 Then Return
+            If _modTotal > 0 AndAlso _modHits.Count >= _modTotal Then
+                TxtModStatus.Text = "已经到底了（共 " & _modTotal & " 个结果）。"
+                Return
+            End If
+            _modOffset = _modHits.Count
+            RunModSearch(reset:=False)
+        End Sub
+
+        Private Sub RunModSearch(reset As Boolean)
+            Dim inst = CurrentInstance()
+            If inst Is Nothing Then Return
+
+            Dim mc = MinecraftVersionOf(inst)
+            Dim loaderSlug = ModrinthClient.LoaderSlug(inst.Loader.ToString())
+            Dim query = _modQueryUsed
+            Dim offset = _modOffset
+
+            BeginWork()
+            BtnModSearch.IsEnabled = False
+            TxtModStatus.Text = "搜索中…"
+            AppendDownloadLog("[模组] 搜索 '" & query & "'  " & mc & " / " & loaderSlug & "  偏移 " & offset)
+
+            Task.Run(Sub()
+                         Try
+                             Dim client As New ModrinthClient()
+                             Dim r = client.Search(query, mc, loaderSlug, CancellationToken.None,
+                                                   "mod", ModrinthClient.PageSize, offset)
+                             If Not r.Success Then
+                                 RunOnUi(Sub() TxtModStatus.Text = r.ErrorMessage)
+                                 AppendDownloadLog("[模组] 失败：" & r.ErrorMessage)
+                                 Return
+                             End If
+
+                             _modTotal = r.TotalHits
+                             If reset Then _modHits.Clear()
+                             _modHits.AddRange(r.Hits)
+
+                             RunOnUi(Sub()
+                                         ModList.ItemsSource = Nothing
+                                         ModList.ItemsSource = _modHits
+                                         If _modHits.Count > 0 Then ModList.SelectedIndex = 0
+                                         TxtModStatus.Text = "共 " & _modTotal & " 个结果，已显示 " & _modHits.Count & " 个。"
+                                         ModVersionCombo.ItemsSource = Nothing
+                                     End Sub)
+                             AppendDownloadLog("[模组] " & r.Hits.Count & " 条，累计 " & _modHits.Count & "/" & _modTotal)
+                         Catch ex As Exception
+                             RunOnUi(Sub() TxtModStatus.Text = "搜索出错：" & ex.Message)
+                             AppendDownloadLog("[模组] 异常：" & ex.ToString())
+                         Finally
+                             RunOnUi(Sub() BtnModSearch.IsEnabled = True)
+                             EndWork()
+                         End Try
+                     End Sub)
+        End Sub
+
+        Private Sub OnModSelected(sender As Object, e As SelectionChangedEventArgs)
+            Dim hit = TryCast(ModList.SelectedItem, ModSearchHit)
+            If hit Is Nothing Then Return
+
+            Dim inst = CurrentInstance()
+            If inst Is Nothing Then Return
+
+            Dim mc = MinecraftVersionOf(inst)
+            Dim loaderSlug = ModrinthClient.LoaderSlug(inst.Loader.ToString())
+            Dim slug = hit.ProjectRef
+
+            _modVersionToken += 1
+            Dim myToken = _modVersionToken
+
+            ModVersionCombo.ItemsSource = Nothing
+            TxtModStatus.Text = "读取 " & hit.Title & " 的版本…"
+
+            Task.Run(Sub()
+                         Try
+                             Dim client As New ModrinthClient()
+                             Dim versions = client.GetVersions(slug, mc, loaderSlug, CancellationToken.None)
+                             RunOnUi(Sub()
+                                         ' A newer selection already started; its
+                                         ' reply owns the combo box now.
+                                         If myToken <> _modVersionToken Then Return
+                                         ModVersionCombo.ItemsSource = versions
+                                         If versions Is Nothing OrElse versions.Count = 0 Then
+                                             TxtModStatus.Text = "该模组没有适配 " & mc & " / " & loaderSlug & " 的版本。"
+                                         Else
+                                             ModVersionCombo.SelectedIndex = 0
+                                             TxtModStatus.Text = versions.Count & " 个可用版本。"
+                                         End If
+                                     End Sub)
+                         Catch ex As Exception
+                             RunOnUi(Sub()
+                                         If myToken <> _modVersionToken Then Return
+                                         TxtModStatus.Text = "读取版本失败：" & ex.Message
+                                     End Sub)
+                         End Try
+                     End Sub)
+        End Sub
+
+        Private Sub OnModInstallClick(sender As Object, e As RoutedEventArgs)
+            If _busy Then Return
+            Dim inst = CurrentInstance()
+            Dim hit = TryCast(ModList.SelectedItem, ModSearchHit)
+            If inst Is Nothing OrElse hit Is Nothing Then
+                TxtModStatus.Text = "请先选择一个模组。"
+                Return
+            End If
+            If Not inst.HasLoader() Then
+                TxtModStatus.Text = "该实例是原版，装不了模组。"
+                Return
+            End If
+
+            Dim ver = TryCast(ModVersionCombo.SelectedItem, ModVersion)
+            Dim versionId = If(ver Is Nothing, "", If(ver.Id, ""))
+            Dim mc = MinecraftVersionOf(inst)
+            Dim loaderName = inst.Loader.ToString().ToLowerInvariant()
+            Dim modsDir = inst.ModsDir
+            Dim slug = hit.ProjectRef
+            Dim title = hit.Title
+
+            BeginWork()
+            BtnModInstall.IsEnabled = False
+            TxtModStatus.Text = "正在安装 " & title & "…"
+            AppendDownloadLog("[模组] 安装 " & slug & " -> " & modsDir)
+
+            Task.Run(Sub()
+                         Try
+                             Dim installer As New ModInstaller()
+                             Dim r = installer.Install(slug, modsDir, mc, loaderName,
+                                                       CancellationToken.None, versionId,
+                                                       Sub(p, msg)
+                                                           RunOnUi(Sub() TxtModStatus.Text = msg)
+                                                       End Sub)
+                             If r Is Nothing Then
+                                 RunOnUi(Sub() TxtModStatus.Text = "安装没有返回结果。")
+                                 Return
+                             End If
+
+                             RunOnUi(Sub() TxtModStatus.Text = r.Message)
+                             For Each i In r.Items
+                                 AppendDownloadLog("  " & i.Filename & "  下载=" & i.Downloaded &
+                                                   " 跳过=" & i.Skipped &
+                                                   If(String.IsNullOrEmpty(i.ErrorMessage), "", "  错误=" & i.ErrorMessage))
+                             Next
+                             For Each issue In r.Issues
+                                 AppendDownloadLog("  [依赖] " & issue.ProjectRef & "：" & issue.Reason)
+                             Next
+                         Catch ex As Exception
+                             RunOnUi(Sub() TxtModStatus.Text = "安装出错：" & ex.Message)
+                             AppendDownloadLog("[模组] 异常：" & ex.ToString())
+                         Finally
+                             RunOnUi(Sub() BtnModInstall.IsEnabled = True)
+                             EndWork()
+                         End Try
+                     End Sub)
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' download page: modpacks
+        ' ------------------------------------------------------------------
+
+        Private Sub OnPackBrowseClick(sender As Object, e As RoutedEventArgs)
+            Dim dlg As New OpenFileDialog()
+            dlg.Title = "选择整合包"
+            dlg.Filter = "整合包 (*.mrpack;*.zip)|*.mrpack;*.zip|所有文件 (*.*)|*.*"
+            If dlg.ShowDialog() <> True Then Return
+            LoadPackPlan(dlg.FileName)
+        End Sub
+
+        Private Sub LoadPackPlan(path As String)
+            Try
+                Dim reader As New ModpackReader()
+                Dim plan = reader.Read(path, CancellationToken.None)
+                _packPlan = plan
+                _packPlanPath = path
+                TxtPackPath.Text = path
+
+                If plan Is Nothing Then
+                    TxtPackInfo.Text = "无法识别这个文件。"
+                    Return
+                End If
+
+                Dim loaderText = If(String.IsNullOrWhiteSpace(plan.Loader), "原版", plan.Loader)
+                TxtPackInfo.Text = plan.Name & "  " & plan.Version & _
+                                   Convert.ToChar(13) & Convert.ToChar(10) &
+                                   "MC " & plan.MinecraftVersion & " · " & loaderText & " " & plan.LoaderVersion & _
+                                   " · " & plan.Format.ToString() & " · " & plan.FileCount & " 个文件"
+                If plan.Warnings IsNot Nothing AndAlso plan.Warnings.Count > 0 Then
+                    TxtPackInfo.Text &= Convert.ToChar(13) & Convert.ToChar(10) & "注意：" & plan.Warnings(0)
+                End If
+                TxtPackStatus.Text = "已就绪，未安装。"
+                AppendDownloadLog("[整合包] 识别 " & plan.Format.ToString() & "：" & plan.Name & " " & plan.Version)
+            Catch ex As Exception
+                _packPlan = Nothing
+                TxtPackInfo.Text = "读取失败：" & ex.Message
+                AppendDownloadLog("[整合包] 读取异常：" & ex.ToString())
+            End Try
+        End Sub
+
+        Private Sub OnPackInstallClick(sender As Object, e As RoutedEventArgs)
+            If _busy Then Return
+            If _packPlan Is Nothing Then
+                TxtPackStatus.Text = "请先选择一个整合包文件。"
+                Return
+            End If
+
+            CaptureSettingsFromUi()
+            Dim plan = _packPlan
+            Dim root = _config.GameRoot
+            Dim mc = If(plan.MinecraftVersion, "").Trim()
+            Dim loaderKind = ParseLoaderKind(plan.Loader)
+            Dim loaderVersion = If(plan.LoaderVersion, "").Trim()
+
+            If String.IsNullOrWhiteSpace(mc) Then
+                TxtPackStatus.Text = "整合包没有写明 Minecraft 版本，无法建立可启动的版本条目。"
+                Return
+            End If
+
+            BeginWork()
+            BtnPackInstall.IsEnabled = False
+            TxtPackStatus.Text = "正在安装整合包…"
+            AppendDownloadLog("[整合包] 开始安装到 " & root)
+
+            Task.Run(Sub()
+                         Try
+                             Dim installer As New ModpackInstaller()
+                             Dim r = installer.Install(plan, root, CancellationToken.None,
+                                                       Sub(p, msg)
+                                                           RunOnUi(Sub() TxtPackStatus.Text = msg)
+                                                       End Sub)
+                             If r Is Nothing OrElse Not r.Success Then
+                                 Dim why = If(r Is Nothing, "未知原因", r.Message)
+                                 RunOnUi(Sub() TxtPackStatus.Text = "整合包文件处理失败：" & why)
+                                 AppendDownloadLog("[整合包] 失败：" & why)
+                                 Return
+                             End If
+
+                             AppendDownloadLog("[整合包] 文件完成：" & r.FilesWritten & " 个，" & r.BytesWritten & " 字节")
+                             For Each f In r.FailedItems
+                                 AppendDownloadLog("  [失败] " & f)
+                             Next
+                             For Each b In r.BlockedMods
+                                 AppendDownloadLog("  [需手动] " & b.Name & "：" & b.Reason)
+                             Next
+
+                             ' The pack installer only unpacks files. Without a
+                             ' versions/<id>/<id>.json there is nothing to launch,
+                             ' so the parent vanilla and the loader are installed
+                             ' here and the instance then shows up in the list.
+                             Dim layout As New GameLayout(root)
+                             RunOnUi(Sub() TxtPackStatus.Text = "准备可启动版本 " & mc & "…")
+                             If Not EnsureVanillaInstalled(layout, mc, CancellationToken.None,
+                                                           Sub(p, msg) RunOnUi(Sub() TxtPackStatus.Text = msg)) Then
+                                 Return
+                             End If
+
+                             Dim finalName = mc
+                             If loaderKind <> LoaderKind.Vanilla AndAlso loaderVersion <> "" Then
+                                 RunOnUi(Sub() TxtPackStatus.Text = "安装加载器 " & loaderKind.ToString() & " " & loaderVersion & "…")
+                                 Dim li As New LoaderInstaller(layout)
+                                 Dim build As New LoaderBuild With {
+                                     .Kind = loaderKind,
+                                     .MinecraftVersion = mc,
+                                     .LoaderVersion = loaderVersion
+                                 }
+                                 Dim lr = li.Install(build, CancellationToken.None,
+                                                     Sub(p, msg) RunOnUi(Sub() TxtPackStatus.Text = msg))
+                                 If lr Is Nothing OrElse Not lr.Success Then
+                                     RunOnUi(Sub() TxtPackStatus.Text = "整合包已解开，但加载器安装失败：" &
+                                                                        If(lr Is Nothing, "未知原因", lr.Message))
+                                     AppendDownloadLog("[整合包] 加载器失败：" & If(lr Is Nothing, "", lr.Message))
+                                     Return
+                                 End If
+                                 finalName = If(String.IsNullOrEmpty(lr.VersionId), mc, lr.VersionId)
+                             End If
+
+                             RunOnUi(Sub()
+                                         ScanInstances()
+                                         Dim found = _instances.Find(Function(x) String.Equals(x.Name, finalName, StringComparison.OrdinalIgnoreCase))
+                                         If found IsNot Nothing Then InstanceList.SelectedItem = found
+                                         TxtPackStatus.Text = "整合包安装完成：" & plan.Name & "（版本 " & finalName & "）"
+                                     End Sub)
+                             AppendDownloadLog("[整合包] 完成，版本条目 " & finalName)
+                         Catch ex As Exception
+                             RunOnUi(Sub() TxtPackStatus.Text = "整合包安装出错：" & ex.Message)
+                             AppendDownloadLog("[整合包] 异常：" & ex.ToString())
+                         Finally
+                             RunOnUi(Sub() BtnPackInstall.IsEnabled = True)
+                             EndWork()
+                         End Try
+                     End Sub)
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' download page: loaders
+        ' ------------------------------------------------------------------
+
+        Private Sub OnLoaderQueryClick(sender As Object, e As RoutedEventArgs)
+            If _busy Then Return
+            Dim mc = If(TxtLoaderMc.Text, "").Trim()
+            If mc.Length = 0 Then
+                Dim inst = CurrentInstance()
+                If inst IsNot Nothing Then mc = MinecraftVersionOf(inst)
+                TxtLoaderMc.Text = mc
+            End If
+            If mc.Length = 0 Then
+                TxtLoaderStatus.Text = "请填写 Minecraft 版本，例如 1.20.1。"
+                Return
+            End If
+
+            Dim kind = LoaderKind.Forge
+            If TypeOf LoaderKindCombo.SelectedItem Is LoaderKind Then kind = CType(LoaderKindCombo.SelectedItem, LoaderKind)
+
+            BeginWork()
+            BtnLoaderQuery.IsEnabled = False
+            LoaderBuildCombo.ItemsSource = Nothing
+            TxtLoaderStatus.Text = "查询 " & kind.ToString() & " 可用版本…"
+
+            Task.Run(Sub()
+                         Try
+                             Dim layout As New GameLayout(_config.GameRoot)
+                             Dim li As New LoaderInstaller(layout)
+                             Dim builds = li.GetLoaderBuilds(kind, mc, CancellationToken.None)
+                             RunOnUi(Sub()
+                                         LoaderBuildCombo.ItemsSource = builds
+                                         If builds Is Nothing OrElse builds.Count = 0 Then
+                                             TxtLoaderStatus.Text = kind.ToString() & " 没有适配 " & mc & " 的版本。"
+                                         Else
+                                             LoaderBuildCombo.SelectedIndex = 0
+                                             TxtLoaderStatus.Text = builds.Count & " 个可用版本（已选最新）。"
+                                         End If
+                                     End Sub)
+                             AppendDownloadLog("[加载器] " & kind.ToString() & " " & mc & " -> " &
+                                               If(builds Is Nothing, 0, builds.Count) & " 个构建")
+                         Catch ex As Exception
+                             RunOnUi(Sub() TxtLoaderStatus.Text = "查询失败：" & ex.Message)
+                             AppendDownloadLog("[加载器] 查询异常：" & ex.ToString())
+                         Finally
+                             RunOnUi(Sub() BtnLoaderQuery.IsEnabled = True)
+                             EndWork()
+                         End Try
+                     End Sub)
+        End Sub
+
+        Private Sub OnLoaderInstallClick(sender As Object, e As RoutedEventArgs)
+            If _busy Then Return
+            Dim build = TryCast(LoaderBuildCombo.SelectedItem, LoaderBuild)
+            If build Is Nothing Then
+                TxtLoaderStatus.Text = "请先查询并选择要安装的加载器版本。"
+                Return
+            End If
+
+            CaptureSettingsFromUi()
+            Dim root = _config.GameRoot
+            Dim mc = build.MinecraftVersion
+
+            BeginWork()
+            BtnLoaderInstall.IsEnabled = False
+            TxtLoaderStatus.Text = "安装 " & build.Kind.ToString() & " " & build.LoaderVersion & "…"
+            AppendDownloadLog("[加载器] 安装 " & build.Kind.ToString() & " " & build.LoaderVersion & " 到 " & mc)
+
+            Task.Run(Sub()
+                         Try
+                             Dim layout As New GameLayout(root)
+
+                             ' LoaderInstaller refuses without the vanilla parent,
+                             ' so it is installed on demand instead of failing with
+                             ' "请先安装原版".
+                             If Not EnsureVanillaInstalled(layout, mc, CancellationToken.None,
+                                                           Sub(p, msg) RunOnUi(Sub() TxtLoaderStatus.Text = msg)) Then
+                                 Return
+                             End If
+
+                             Dim li As New LoaderInstaller(layout)
+                             Dim r = li.Install(build, CancellationToken.None,
+                                                Sub(p, msg) RunOnUi(Sub() TxtLoaderStatus.Text = msg))
+                             If r Is Nothing OrElse Not r.Success Then
+                                 RunOnUi(Sub() TxtLoaderStatus.Text = "安装失败：" &
+                                                                    If(r Is Nothing, "未知原因", r.Message))
+                                 AppendDownloadLog("[加载器] 失败：" & If(r Is Nothing, "", r.Message))
+                                 Return
+                             End If
+
+                             Dim finalName = If(String.IsNullOrEmpty(r.VersionId), "", r.VersionId)
+                             RunOnUi(Sub()
+                                         ScanInstances()
+                                         If finalName <> "" Then
+                                             Dim found = _instances.Find(Function(x) String.Equals(x.Name, finalName, StringComparison.OrdinalIgnoreCase))
+                                             If found IsNot Nothing Then InstanceList.SelectedItem = found
+                                         End If
+                                         TxtLoaderStatus.Text = "安装完成：" & r.Message
+                                     End Sub)
+                             AppendDownloadLog("[加载器] 完成：" & r.Message)
+                         Catch ex As Exception
+                             RunOnUi(Sub() TxtLoaderStatus.Text = "安装出错：" & ex.Message)
+                             AppendDownloadLog("[加载器] 异常：" & ex.ToString())
+                         Finally
+                             RunOnUi(Sub() BtnLoaderInstall.IsEnabled = True)
+                             EndWork()
+                         End Try
+                     End Sub)
+        End Sub
+
+        Private Sub BeginWork()
+            _busy = True
+            BtnLaunch.IsEnabled = False
+            BtnInstall.IsEnabled = False
+            BtnRefresh.IsEnabled = False
+            ' Instance edits move and copy version folders, so they must not run
+            ' while an install or launch owns those paths.
+            BtnNewInstance.IsEnabled = False
+            BtnRenameInstance.IsEnabled = False
+            BtnDeleteInstance.IsEnabled = False
+            LaunchProgress.Value = 0
+        End Sub
+
+        Private Sub EndWork(Optional keepStopEnabled As Boolean = False)
+            _busy = False
+            RunOnUi(Sub()
+                        BtnLaunch.IsEnabled = True
+                        BtnInstall.IsEnabled = True
+                        BtnRefresh.IsEnabled = True
+                        BtnNewInstance.IsEnabled = True
+                        Dim hasSelection = InstanceList.SelectedItem IsNot Nothing
+                        BtnRenameInstance.IsEnabled = hasSelection
+                        BtnDeleteInstance.IsEnabled = hasSelection
+                        If Not keepStopEnabled Then BtnStop.IsEnabled = False
+                    End Sub)
+        End Sub
+
+        Private Sub FinishWork(message As String)
+            EndWork()
+            RunOnUi(Sub()
+                        SetStatus(message)
+                        LaunchProgress.Value = 0
+                    End Sub)
+        End Sub
+
+        Private Sub CancelPending()
+            Try
+                If _cancelSource IsNot Nothing Then _cancelSource.Cancel()
+            Catch
+            End Try
+        End Sub
+
+        ''' <summary>Progress from the core library, always off the UI thread.</summary>
+        Private Sub Report(percent As Double, message As String)
+            RunOnUi(Sub()
+                        If percent >= 0 AndAlso percent <= 100 Then LaunchProgress.Value = percent
+                        If Not String.IsNullOrEmpty(message) Then TxtStatus.Text = message
+                    End Sub)
+        End Sub
+
+        Private Sub SetStatus(text As String)
+            TxtStatus.Text = If(text, "")
+        End Sub
+
+        Private Sub AppendLog(line As String)
+            If line Is Nothing Then Return
+            RunOnUi(Sub()
+                        LogBox.AppendText(line & Convert.ToChar(13) & Convert.ToChar(10))
+                        LogBox.ScrollToEnd()
+                    End Sub)
+        End Sub
+
+        ''' <summary>
+        ''' Marshal onto the dispatcher. Called from worker threads; falls back to
+        ''' a direct call when already on the UI thread so ordering is preserved.
+        ''' </summary>
+        Private Sub RunOnUi(action As Action)
+            If action Is Nothing Then Return
+            If Dispatcher.CheckAccess() Then
+                action()
+            Else
+                Dispatcher.BeginInvoke(action)
+            End If
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' local mod management (per-version settings page)
+        ' ------------------------------------------------------------------
+
+        ''' <summary>
+        ''' Rebuilds the list from disk. Called whenever the page is opened and
+        ''' after every mutation, because a rename or delete invalidates every
+        ''' row in the list and re-reading is cheaper than patching rows.
+        ''' </summary>
+        Private Sub RefreshLocalMods()
+            Dim inst = CurrentInstance()
+            If inst Is Nothing Then
+                _localMods = New List(Of LocalMod)()
+                LocalModList.ItemsSource = _localMods
+                TxtModHeader.Text = "版本设置"
+                TxtModSummary.Text = ""
+                TxtLocalModEmpty.Text = "先到左侧选择一个实例。"
+                TxtLocalModEmpty.Visibility = Visibility.Visible
+                UpdateLocalModButtons()
+                Return
+            End If
+
+            _localMods = _localModService.Scan(inst.ModsDir)
+            _localModsFor = inst.Name
+            LocalModList.ItemsSource = _localMods
+
+            Dim loaderText = If(inst.HasLoader(), inst.Loader.ToString(), "原版")
+            ' The header names the instance, not the category: switching to 存档管理
+            ' used to leave "模组 · <name>" sitting above the saves list.
+            TxtModHeader.Text = inst.DisplayName
+            TxtModSummary.Text = MinecraftVersionOf(inst) & " / " & loaderText &
+                                 " · " & _localMods.Count.ToString() & " 个文件"
+
+            ' A vanilla instance has no loader, so a jar in mods would never load.
+            ' Saying so is more useful than showing an empty list with no reason.
+            If _localMods.Count = 0 Then
+                TxtLocalModEmpty.Text = If(inst.HasLoader(),
+                                           "这个版本的 mods 目录是空的。到「下载」页安装模组。",
+                                           "原版实例不能加载模组。先安装 Forge / Fabric 等加载器。")
+                TxtLocalModEmpty.Visibility = Visibility.Visible
+            Else
+                TxtLocalModEmpty.Visibility = Visibility.Collapsed
+            End If
+
+            UpdateLocalModButtons()
+        End Sub
+
+        Private Sub UpdateLocalModButtons()
+            Dim pick = TryCast(LocalModList.SelectedItem, LocalMod)
+            Dim has = pick IsNot Nothing
+            BtnModToggle.IsEnabled = has AndAlso Not _busy
+            BtnModDelete.IsEnabled = has AndAlso Not _busy
+            BtnModUpdate.IsEnabled = has AndAlso pick.HasUpdate AndAlso Not _busy
+            If has Then
+                BtnModToggle.Content = If(pick.Enabled, "禁用", "启用")
+            Else
+                BtnModToggle.Content = "禁用"
+            End If
+        End Sub
+
+        Private Sub OnLocalModRefreshClick(sender As Object, e As RoutedEventArgs)
+            RefreshLocalMods()
+            TxtLocalModStatus.Text = "已刷新。"
+        End Sub
+
+        Private Sub OnLocalModSelected(sender As Object, e As SelectionChangedEventArgs)
+            UpdateLocalModButtons()
+        End Sub
+
+        Private Sub OnLocalModToggleClick(sender As Object, e As RoutedEventArgs)
+            If _busy Then Return
+            Dim pick = TryCast(LocalModList.SelectedItem, LocalMod)
+            If pick Is Nothing Then Return
+
+            Dim want = Not pick.Enabled
+            If Not _localModService.SetEnabled(pick, want) Then
+                TxtLocalModStatus.Text = "无法改名：目标文件名已被占用，或文件不可写。"
+                Return
+            End If
+            TxtLocalModStatus.Text = If(want, "已启用：", "已禁用：") & pick.FileName
+            RefreshLocalMods()
+        End Sub
+
+        Private Sub OnLocalModDeleteClick(sender As Object, e As RoutedEventArgs)
+            If _busy Then Return
+            Dim pick = TryCast(LocalModList.SelectedItem, LocalMod)
+            If pick Is Nothing Then Return
+
+            Dim answer = MessageBox.Show("要卸载 “" & pick.FileName & "” 吗？文件会被删除。",
+                                         "Lodestone", MessageBoxButton.YesNo,
+                                         MessageBoxImage.Warning)
+            If answer <> MessageBoxResult.Yes Then Return
+
+            If Not _localModService.Uninstall(pick) Then
+                TxtLocalModStatus.Text = "删除失败：文件可能被游戏占用。"
+                Return
+            End If
+            TxtLocalModStatus.Text = "已卸载：" & pick.FileName
+            RefreshLocalMods()
+        End Sub
+
+        Private Sub OnLocalModCheckUpdatesClick(sender As Object, e As RoutedEventArgs)
+            If _busy Then Return
+            Dim inst = CurrentInstance()
+            If inst Is Nothing Then
+                TxtLocalModStatus.Text = "先选择一个实例。"
+                Return
+            End If
+            If _localMods.Count = 0 Then
+                TxtLocalModStatus.Text = "没有可检查的模组。"
+                Return
+            End If
+
+            BeginWork()
+            TxtLocalModStatus.Text = "正在向 Modrinth 核对…"
+            Dim gameVersion = MinecraftVersionOf(inst)
+            Dim loaderName = inst.Loader.ToString()
+            Dim mods = _localMods
+            Dim token = If(_cancelSource Is Nothing, CancellationToken.None, _cancelSource.Token)
+
+            Task.Run(Sub()
+                         Try
+                             _localModService.CheckUpdates(mods, gameVersion, loaderName, token,
+                                                           Sub(done, total)
+                                                               RunOnUi(Sub()
+                                                                           TxtLocalModStatus.Text =
+                                                                               "正在核对 " & done.ToString() &
+                                                                               " / " & total.ToString()
+                                                                       End Sub)
+                                                           End Sub)
+                             Dim updates = 0
+                             For Each m In mods
+                                 If m.HasUpdate Then updates += 1
+                             Next
+                             Dim unknown = 0
+                             For Each m In mods
+                                 If m.Enabled AndAlso Not m.KnownOnModrinth Then unknown += 1
+                             Next
+                             RunOnUi(Sub()
+                                         RefreshLocalMods()
+                                         Dim text = "核对完成：" & updates.ToString() & " 个可更新"
+                                         If unknown > 0 Then
+                                             text &= "，" & unknown.ToString() & " 个在 Modrinth 上查不到"
+                                         End If
+                                         TxtLocalModStatus.Text = text
+                                     End Sub)
+                         Catch ex As Exception
+                             RunOnUi(Sub() TxtLocalModStatus.Text = "检查失败：" & ex.Message)
+                         Finally
+                             RunOnUi(Sub() FinishWork("就绪"))
+                         End Try
+                     End Sub)
+        End Sub
+
+        Private Sub OnLocalModUpdateClick(sender As Object, e As RoutedEventArgs)
+            If _busy Then Return
+            Dim pick = TryCast(LocalModList.SelectedItem, LocalMod)
+            If pick Is Nothing OrElse Not pick.HasUpdate Then Return
+
+            BeginWork()
+            TxtLocalModStatus.Text = "正在下载 " & pick.UpdateVersionNumber & "…"
+            Dim token = If(_cancelSource Is Nothing, CancellationToken.None, _cancelSource.Token)
+            Dim target = pick
+
+            Task.Run(Sub()
+                         Try
+                             Dim err = _localModService.ApplyUpdate(target, token)
+                             RunOnUi(Sub()
+                                         If err = "" Then
+                                             RefreshLocalMods()
+                                             TxtLocalModStatus.Text = "已更新：" & target.FileName
+                                         Else
+                                             TxtLocalModStatus.Text = "更新失败：" & err
+                                         End If
+                                     End Sub)
+                         Catch ex As Exception
+                             RunOnUi(Sub() TxtLocalModStatus.Text = "更新失败：" & ex.Message)
+                         Finally
+                             RunOnUi(Sub() FinishWork("就绪"))
+                         End Try
+                     End Sub)
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' external (authlib-injector) login
+        ' ------------------------------------------------------------------
+
+        ''' <summary>
+        ''' Third-party login. The password is used for this call only and is
+        ''' never written anywhere; what gets saved is the resulting access
+        ''' token, through AccountStore's DPAPI path.
+        ''' </summary>
+        Private Sub OnAuthlibLoginClick(sender As Object, e As RoutedEventArgs)
+            Dim server = If(TxtAuthlibServer.Text, "").Trim()
+            Dim name = If(TxtPlayer.Text, "").Trim()
+            Dim password = If(TxtAuthlibPassword.Password, "")
+
+            If server.Length = 0 Then
+                TxtAuthlibStatus.Text = "请填写服务器地址。"
+                Return
+            End If
+            If name.Length = 0 Then
+                TxtAuthlibStatus.Text = "请先在上方「玩家名」里填账号邮箱或名字。"
+                Return
+            End If
+            If password.Length = 0 Then
+                TxtAuthlibStatus.Text = "请填写密码。"
+                Return
+            End If
+
+            BeginWork()
+            TxtAuthlibStatus.Text = "正在登录 " & server & "…"
+
+            Task.Run(Sub()
+                         Try
+                             Dim res = AuthlibAuth.Authenticate(server, name, password, "")
+                             If res Is Nothing OrElse Not res.Success Then
+                                 Dim why = If(res Is Nothing, "没有响应",
+                                              If(res.ErrorMessage, res.ErrorCode))
+                                 RunOnUi(Sub() TxtAuthlibStatus.Text = "登录失败：" & why)
+                                 Return
+                             End If
+
+                             Dim session As New AccountSession(
+                                 res.UserName, res.Uuid, res.AccessToken, "mojang",
+                                 SessionState.Valid)
+
+                             RunOnUi(Sub()
+                                         _accountSession = session
+                                         _authlibServer = AuthlibAuth.NormalizeServer(server)
+                                         _msRefreshToken = ""
+                                         TxtAuthlibPassword.Password = ""
+                                         PanelDeviceCode.Visibility = Visibility.Collapsed
+                                         RememberSession(AccountKind.AuthlibInjector, session, "", _authlibServer)
+                                         TxtAuthlibStatus.Text = "已登录：" & session.UserName
+                                         SetAccountMessage("外置登录成功，启动时会自动注入皮肤站。")
+                                         RefreshAccountUi()
+                                     End Sub)
+                         Catch ex As Exception
+                             RunOnUi(Sub() TxtAuthlibStatus.Text = "登录失败：" & ex.Message)
+                         Finally
+                             RunOnUi(Sub() FinishWork("就绪"))
+                         End Try
+                     End Sub)
+        End Sub
+
+        ''' <summary>
+        ''' Explains the drop target instead of opening a file dialog: the drop
+        ''' itself is the feature, and a picker would contradict the hint.
+        ''' </summary>
+        Private Sub OnAuthlibDropHintClick(sender As Object, e As RoutedEventArgs)
+            TxtAuthlibStatus.Text = "把令牌 JSON 文件直接拖到窗口任意位置即可。"
+        End Sub
+
+        Private Sub OnWindowDragOver(sender As Object, e As DragEventArgs)
+            If e.Data Is Nothing Then Return
+            If e.Data.GetDataPresent(DataFormats.FileDrop) Then
+                e.Effects = DragDropEffects.Copy
+                e.Handled = True
+            End If
+        End Sub
+
+        ''' <summary>
+        ''' Accepts a dropped token JSON: either an authlib response
+        ''' ({accessToken, selectedProfile:{name,id}}) or a launcher export with
+        ''' the same fields nested one level down. Both shapes carry everything
+        ''' needed to build a session without a password.
+        ''' </summary>
+        Private Sub OnWindowDrop(sender As Object, e As DragEventArgs)
+            If e.Data Is Nothing Then Return
+            If Not e.Data.GetDataPresent(DataFormats.FileDrop) Then Return
+            e.Handled = True
+
+            Dim paths = TryCast(e.Data.GetData(DataFormats.FileDrop), String())
+            If paths Is Nothing OrElse paths.Length = 0 Then Return
+            ' Not named 'path': VB is case-insensitive, so a local spelled path
+            ' shadows the Path class and Path.GetFileName stops resolving (BC30456).
+            Dim droppedPath = paths(0)
+            If Not File.Exists(droppedPath) Then Return
+
+            Try
+                Dim text = File.ReadAllText(droppedPath)
+                Dim node = Json.Parse(text)
+                If node Is Nothing Then
+                    TxtAuthlibStatus.Text = "这个文件不是有效的 JSON。"
+                    Return
+                End If
+
+                ' A launcher export wraps the same fields under one key; unwrap
+                ' rather than duplicate the reader.
+                If String.IsNullOrEmpty(JsonAccess.StrPath(node, "accessToken")) Then
+                    For Each key In JsonAccess.Keys(node)
+                        Dim inner = JsonAccess.Obj(JsonAccess.Path(node, key))
+                        If inner IsNot Nothing AndAlso
+                           Not String.IsNullOrEmpty(JsonAccess.StrPath(inner, "accessToken")) Then
+                            node = inner
+                            Exit For
+                        End If
+                    Next
+                End If
+
+                Dim token = JsonAccess.StrPath(node, "accessToken")
+                If token.Length = 0 Then
+                    TxtAuthlibStatus.Text = "文件里找不到 accessToken。"
+                    Return
+                End If
+
+                Dim userName = JsonAccess.StrPath(node, "selectedProfile", "name")
+                Dim uuid = JsonAccess.StrPath(node, "selectedProfile", "id")
+                If userName.Length = 0 Then userName = JsonAccess.StrPath(node, "name")
+                If uuid.Length = 0 Then uuid = JsonAccess.StrPath(node, "uuid")
+                Dim server = JsonAccess.StrPath(node, "server")
+                If server.Length = 0 Then server = If(TxtAuthlibServer.Text, "").Trim()
+
+                If userName.Length = 0 OrElse uuid.Length = 0 Then
+                    TxtAuthlibStatus.Text = "文件里缺少玩家名或 UUID。"
+                    Return
+                End If
+
+                Dim session As New AccountSession(userName, uuid, token, "mojang",
+                                                  SessionState.Valid)
+                _accountSession = session
+                _authlibServer = If(server.Length > 0, AuthlibAuth.NormalizeServer(server), "")
+                _msRefreshToken = ""
+                TxtAuthlibStatus.Text = "已从文件登录：" & userName
+                SetAccountMessage("已导入令牌文件：" & Path.GetFileName(droppedPath))
+                RememberSession(AccountKind.AuthlibInjector, session, "", _authlibServer)
+                RefreshAccountUi()
+            Catch ex As Exception
+                TxtAuthlibStatus.Text = "读取失败：" & ex.Message
+            End Try
+        End Sub
+
+        ''' <summary>
+        ''' Path to the injector jar, downloading it once when missing. The jar is
+        ''' a separate artifact from the skin server itself, so it is fetched from
+        ''' the project's own release channel rather than the user's site.
+        ''' </summary>
+        Private Function EnsureAuthlibInjector() As String
+            Dim root = If(_config Is Nothing, LauncherConfig.DefaultGameRoot(), _config.GameRoot)
+            Dim dir = Path.Combine(root, "authlib-injector")
+            Dim jar = Path.Combine(dir, "authlib-injector.jar")
+            If File.Exists(jar) Then Return jar
+
+            Try
+                Directory.CreateDirectory(dir)
+                Dim url = ResolveInjectorDownloadUrl()
+                If url = "" Then
+                    AppendLog("[外置登录] 找不到可下载的 authlib-injector。")
+                    Return ""
+                End If
+                AppendLog("[外置登录] 下载 " & url)
+                Dim dl As New Downloader()
+                Dim item As New DownloadItem(url, jar)
+                Dim res = dl.Download(item, CancellationToken.None, Nothing)
+                If res IsNot Nothing AndAlso res.Success AndAlso File.Exists(jar) Then
+                    AppendLog("[外置登录] 已下载 authlib-injector：" & jar)
+                    Return jar
+                End If
+                AppendLog("[外置登录] authlib-injector 下载失败：" &
+                          If(res Is Nothing, "未知原因", res.ErrorMessage))
+            Catch ex As Exception
+                AppendLog("[外置登录] authlib-injector 下载异常：" & ex.Message)
+            End Try
+            Return ""
+        End Function
+
+        ''' <summary>
+        ''' The release asset is named authlib-injector-<version>.jar, so the
+        ''' convenient releases/latest/download/authlib-injector.jar path 404s.
+        ''' Ask the API for the asset that actually exists, and fall back to the
+        ''' tag-derived name in case the API is rate-limited from this machine.
+        ''' </summary>
+        Private Shared Function ResolveInjectorDownloadUrl() As String
+            Const api As String = "https://api.github.com/repos/yushijinhun/authlib-injector/releases/latest"
+            Try
+                Dim req = DirectCast(System.Net.WebRequest.Create(api), System.Net.HttpWebRequest)
+                req.UserAgent = "Lodestone-Launcher"
+                req.Timeout = 15000
+                req.Accept = "application/vnd.github+json"
+                Using resp = req.GetResponse()
+                    Using sr As New IO.StreamReader(resp.GetResponseStream())
+                        Dim node = Json.Parse(sr.ReadToEnd())
+                        Dim tag = JsonAccess.StrPath(node, "tag_name")
+                        Dim assets = JsonAccess.ArrPath(node, "assets")
+                        If assets IsNot Nothing Then
+                            For Each a In assets
+                                Dim name = JsonAccess.StrPath(a, "name")
+                                Dim dl = JsonAccess.StrPath(a, "browser_download_url")
+                                If name.EndsWith(".jar", StringComparison.OrdinalIgnoreCase) AndAlso dl <> "" Then
+                                    Return dl
+                                End If
+                            Next
+                        End If
+                        If tag <> "" Then
+                            Return "https://github.com/yushijinhun/authlib-injector/releases/download/" &
+                                   tag & "/authlib-injector-" & tag.TrimStart("v"c) & ".jar"
+                        End If
+                    End Using
+                End Using
+            Catch ex As Exception
+                ' Falling through keeps launch working when only the API is blocked.
+            End Try
+            Return "https://github.com/yushijinhun/authlib-injector/releases/latest/download/authlib-injector.jar"
+        End Function
+
+    End Class
+
+End Namespace
