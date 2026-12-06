@@ -47,6 +47,10 @@ Lodestone 可以解析版本清单、安装原版与带加载器的版本、管�
   （游戏退出时会重写该文件，所以必须每次重新应用）。默认简体中文、关闭辅助功能，
   两项都可在设置页关闭。
 - **进程监控**：捕获 stdout / stderr、退出码与 `crash-reports/`，交给三级崩溃分析器判因。
+- **模组归因**：分析器不只判断“哪类崩溃”，还会读取 `mods/` 里每个 jar 的
+  `neoforge.mods.toml` / `fabric.mod.json` 与包前缀，指出最可能是哪个模组导致的，
+  并在崩溃窗口里列出判定依据与其他候选。共用的包前缀（例如 Sodium 与 Sodium Extra
+  都在 `net.caffeinemc.mods` 下）不会被当成两个元凶。
 
 ### 界面
 
@@ -94,6 +98,8 @@ $mb = "<MSBuild.exe>"
 | `VerifyAccounts` | DPAPI 账号存储往返 | 否 |
 | `VerifyOptions` | `options.txt` 语言与辅助功能写入 | 否 |
 | `VerifyExport` | 整合包导出两种模式与往返读取 | 否 |
+| `VerifyAuthlib` | 外置登录、档案绑定、令牌刷新 | 否 |
+| `VerifyAttribution` | 崩溃日志到具体模组的归因 | 否 |
 | `VerifyMods` | Modrinth 搜索、列表、安装、依赖链 | 是 |
 | `VerifyReal` | 完整原版安装与真实命令行 | 是 |
 | `VerifyLoader` | Fabric 安装、Quilt / Forge 列表 | 是 |

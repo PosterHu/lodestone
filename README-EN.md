@@ -49,6 +49,12 @@ encrypted at rest.
   resolution.
 - Process monitor capturing stdout/stderr, exit code and `crash-reports/`,
   feeding a tiered crash analyser that names the likely cause.
+- Mod attribution: the analyser also reads each jar's `neoforge.mods.toml` /
+  `fabric.mod.json` and class packages, so it names the specific mod rather
+  than only the category of failure, and the crash window shows the evidence
+  plus any runner-up candidates. A package root two mods share (Sodium and
+  Sodium Extra both live under `net.caffeinemc.mods`) is not treated as two
+  culprits.
 
 **Game options**
 
@@ -102,6 +108,10 @@ Each test is a self-checking console program that prints
 | `VerifyExtra` | modpack formats, instance scan/rename, per-instance settings, process monitor | no |
 | `VerifyLaunch` | command line building for modern and legacy versions | no |
 | `VerifyAccounts` | DPAPI account store round-trip | no |
+| `VerifyOptions` | `options.txt` language and accessibility injection | no |
+| `VerifyExport` | modpack export in both modes, plus round-trip import | no |
+| `VerifyAuthlib` | authlib-injector login, profile binding, token refresh | no |
+| `VerifyAttribution` | crash log to specific mod attribution | no |
 | `VerifyMods` | Modrinth search, listing, install, dependency chain | yes |
 | `VerifyReal` | full vanilla install and a real resolved command line | yes |
 | `VerifyLoader` | Fabric install, Quilt/Forge listing | yes |
