@@ -1,0 +1,62 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- PCL2-inspired light palette. Every colour used by the UI lives here so
+         the dark dictionary can remap the same role without touching styles. -->
+    <SolidColorBrush x:Key="WindowBackgroundBrush" Color="#F0F2F5" />
+    <SolidColorBrush x:Key="CardBackgroundBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="CardAltBackgroundBrush" Color="#F7F8FA" />
+    <SolidColorBrush x:Key="RailBackgroundBrush" Color="#E8EBEF" />
+    <SolidColorBrush x:Key="NavBackgroundBrush" Color="#E4E7EB" />
+    <SolidColorBrush x:Key="CardBorderBrush" Color="#E3E6EA" />
+    <SolidColorBrush x:Key="DividerBrush" Color="#E3E6EA" />
+
+    <SolidColorBrush x:Key="AccentBrush" Color="#0FBFA8" />
+    <SolidColorBrush x:Key="AccentHoverBrush" Color="#12D3B9" />
+    <SolidColorBrush x:Key="AccentPressedBrush" Color="#0AA793" />
+    <SolidColorBrush x:Key="AccentPaleBrush" Color="#E2F7F3" />
+    <SolidColorBrush x:Key="AccentPaleHoverBrush" Color="#D2F1EB" />
+    <SolidColorBrush x:Key="OnAccentBrush" Color="#FFFFFF" />
+
+    <SolidColorBrush x:Key="TextPrimaryBrush" Color="#2C2F33" />
+    <SolidColorBrush x:Key="TextSecondaryBrush" Color="#7A828C" />
+    <SolidColorBrush x:Key="TextMutedBrush" Color="#9AA1A9" />
+    <SolidColorBrush x:Key="TextOnSecondaryBrush" Color="#2C2F33" />
+
+    <SolidColorBrush x:Key="DangerBrush" Color="#E5484D" />
+    <SolidColorBrush x:Key="DangerHoverBrush" Color="#EE5B60" />
+    <SolidColorBrush x:Key="DangerPressedBrush" Color="#D23B40" />
+
+    <SolidColorBrush x:Key="ButtonBackgroundBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="ButtonHoverBrush" Color="#F2F5F7" />
+    <SolidColorBrush x:Key="ButtonPressedBrush" Color="#E8ECEF" />
+    <SolidColorBrush x:Key="ButtonBorderBrush" Color="#E3E6EA" />
+
+    <SolidColorBrush x:Key="InputBackgroundBrush" Color="#FFFFFF" />
+    <SolidColorBrush x:Key="InputBorderBrush" Color="#D9DEE4" />
+    <SolidColorBrush x:Key="CaretBrush" Color="#2C2F33" />
+
+    <SolidColorBrush x:Key="ListHoverBrush" Color="#F0F2F5" />
+    <SolidColorBrush x:Key="ListSelectedBrush" Color="#E2F7F3" />
+    <SolidColorBrush x:Key="ScrollBarBrush" Color="#B8BEC6" />
+    <SolidColorBrush x:Key="ScrollBarHoverBrush" Color="#8E969F" />
+
+    <SolidColorBrush x:Key="LogBackgroundBrush" Color="#F7F8FA" />
+    <SolidColorBrush x:Key="LogTextBrush" Color="#5A626B" />
+    <SolidColorBrush x:Key="OverlayBrush" Color="#99000000" />
+
+    <!-- Loader badge brushes -->
+    <SolidColorBrush x:Key="BadgeForgeBrush" Color="#FDE9D6" />
+    <SolidColorBrush x:Key="BadgeForgeTextBrush" Color="#A85A00" />
+    <SolidColorBrush x:Key="BadgeNeoForgeBrush" Color="#FFE0E0" />
+    <SolidColorBrush x:Key="BadgeNeoForgeTextBrush" Color="#B02A2A" />
+    <SolidColorBrush x:Key="BadgeFabricBrush" Color="#E6EAFA" />
+    <SolidColorBrush x:Key="BadgeFabricTextBrush" Color="#3949A8" />
+    <SolidColorBrush x:Key="BadgeQuiltBrush" Color="#F3E6FA" />
+    <SolidColorBrush x:Key="BadgeQuiltTextBrush" Color="#7A2FA8" />
+    <SolidColorBrush x:Key="BadgeOptiFineBrush" Color="#FFF3D6" />
+    <SolidColorBrush x:Key="BadgeOptiFineTextBrush" Color="#9A6B00" />
+    <SolidColorBrush x:Key="BadgeVanillaBrush" Color="#E8EAED" />
+    <SolidColorBrush x:Key="BadgeVanillaTextBrush" Color="#5F666F" />
+
+</ResourceDictionary>

@@ -4,13 +4,28 @@
         Title="Lodestone" Height="500" Width="800"
         MinHeight="440" MinWidth="700"
         AllowDrop="True"
-        Background="#1B1D21"
+        Background="{DynamicResource WindowBackgroundBrush}"
+        WindowStyle="None" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
         FontFamily="Microsoft YaHei UI" FontSize="13">
+    <WindowChrome.WindowChrome>
+        <WindowChrome CaptionHeight="36" ResizeBorderThickness="6"
+                      GlassFrameThickness="0" CornerRadius="0"
+                      UseAeroCaptionButtons="False" />
+    </WindowChrome.WindowChrome>
 
     <Window.Resources>
+        <ResourceDictionary>
+            <ResourceDictionary.MergedDictionaries>
+                <!-- Default theme is light (PCL2 look). Dark is applied by code
+                     when the user switches the theme setting. -->
+                <ResourceDictionary Source="Theme/Light.xaml" />
+                <ResourceDictionary Source="Theme/Styles.xaml" />
+            </ResourceDictionary.MergedDictionaries>
 
-        <Style x:Key="FlatButton" TargetType="Button">
+            <!-- Legacy keys kept so existing controls keep working while each
+                 block is migrated to the shared PCL2 styles. -->
+            <Style x:Key="FlatButton" TargetType="Button">
             <Setter Property="Background" Value="#2D3138" />
             <Setter Property="Foreground" Value="#E6E8EB" />
             <Setter Property="BorderThickness" Value="0" />
@@ -329,9 +344,42 @@
             </Setter>
         </Style>
 
+        </ResourceDictionary>
     </Window.Resources>
 
     <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="36" />
+            <RowDefinition Height="*" />
+        </Grid.RowDefinitions>
+
+        <!-- ============ self-drawn title bar (PCL2 style) ============ -->
+        <Border Grid.Row="0" Background="{DynamicResource RailBackgroundBrush}"
+                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,0,1">
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
+                    <TextBlock Text="Lodestone" FontSize="13" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}"
+                               VerticalAlignment="Center" />
+                    <TextBlock x:Name="TxtTitlePage" Text="启动" FontSize="12"
+                               Foreground="{DynamicResource TextSecondaryBrush}"
+                               VerticalAlignment="Center" Margin="12,0,0,0" />
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                            VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button x:Name="BtnTitleMin" Content="&#x2014;" Width="42" Height="36"
+                            FontSize="14" BorderThickness="0" Background="Transparent"
+                            Foreground="{DynamicResource TextSecondaryBrush}" Cursor="Hand"
+                            ToolTip="最小化" />
+                    <Button x:Name="BtnTitleClose" Content="&#x2715;" Width="46" Height="36"
+                            FontSize="14" BorderThickness="0" Background="Transparent"
+                            Foreground="{DynamicResource TextSecondaryBrush}" Cursor="Hand"
+                            ToolTip="关闭" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1">
         <Grid.ColumnDefinitions>
             <ColumnDefinition Width="60" />
             <ColumnDefinition Width="216" />
@@ -339,7 +387,8 @@
         </Grid.ColumnDefinitions>
 
         <!-- ============ rail: page switch ============ -->
-        <Border Grid.Column="0" Background="#121417" BorderBrush="#262A30" BorderThickness="0,0,1,0">
+        <Border Grid.Column="0" Background="{DynamicResource RailBackgroundBrush}"
+                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,1,0">
             <StackPanel Margin="0,14,0,0">
                 <Button x:Name="BtnNavLaunch" Content="启动"
                         Style="{StaticResource NavButton}" />
@@ -1491,6 +1540,7 @@
                     </Grid>
                 </Grid>
             </Grid>
+        </Grid>
         </Grid>
     </Grid>
 </Window>

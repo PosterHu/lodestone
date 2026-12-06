@@ -90,6 +90,8 @@ Namespace Lodestone.UI
             InitializeComponent()
             AddHandler Loaded, AddressOf OnWindowLoaded
             AddHandler Closing, AddressOf OnWindowClosing
+            AddHandler BtnTitleMin.Click, AddressOf OnTitleMinClick
+            AddHandler BtnTitleClose.Click, AddressOf OnTitleCloseClick
             AddHandler BtnNavLaunch.Click, AddressOf OnNavLaunchClick
             AddHandler BtnNavDownload.Click, AddressOf OnNavDownloadClick
             AddHandler BtnNavMore.Click, AddressOf OnNavMoreClick
@@ -872,18 +874,22 @@ Namespace Lodestone.UI
 
         Private Sub OnNavLaunchClick(sender As Object, e As RoutedEventArgs)
             ShowPage(PageLaunch)
+            SetTitlePage("启动")
         End Sub
 
         Private Sub OnNavDownloadClick(sender As Object, e As RoutedEventArgs)
             ShowPage(PageDownload)
+            SetTitlePage("下载")
         End Sub
 
         Private Sub OnNavMoreClick(sender As Object, e As RoutedEventArgs)
             ShowPage(PageMore)
+            SetTitlePage("更多")
         End Sub
 
         Private Sub OnNavSettingsClick(sender As Object, e As RoutedEventArgs)
             ShowPage(PageSettings)
+            SetTitlePage("设置")
             ' Open on 启动 every time: the global defaults are what this page is
             ' normally opened for, and the rail state must agree with the pane
             ' that is actually visible.
@@ -935,6 +941,23 @@ Namespace Lodestone.UI
         End Sub
 
         ''' <summary>
+        ' ------------------------------------------------------------------
+        ' self-drawn title bar
+        ' ------------------------------------------------------------------
+
+        Private Sub OnTitleMinClick(sender As Object, e As RoutedEventArgs)
+            WindowState = WindowState.Minimized
+        End Sub
+
+        Private Sub OnTitleCloseClick(sender As Object, e As RoutedEventArgs)
+            Close()
+        End Sub
+
+        ''' <summary>Update the page name shown next to the title in the chrome.</summary>
+        Private Sub SetTitlePage(name As String)
+            TxtTitlePage.Text = name
+        End Sub
+
         ''' Mark the active rail entry. Done in code rather than an IsChecked-style
         ''' trigger because these are plain buttons: a ToggleButton would need
         ''' mutual exclusion to avoid two entries looking active at once.
