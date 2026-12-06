@@ -34,6 +34,9 @@ Namespace Lodestone.UI
         ''' <summary>Turn the game accessibility aids off on every launch.</summary>
         Public Property AccessibilityOff As Boolean = True
 
+        ''' <summary>UI theme: "Light" (default, PCL2 look) or "Dark".</summary>
+        Public Property Theme As String = "Light"
+
         Public Shared ReadOnly Property ConfigDir As String
             Get
                 Return Path.Combine(
@@ -76,6 +79,8 @@ Namespace Lodestone.UI
                 ' written before these existed must not silently opt out.
                 cfg.ForceChineseLanguage = ReadBool(node, "forceChineseLanguage", cfg.ForceChineseLanguage)
                 cfg.AccessibilityOff = ReadBool(node, "accessibilityOff", cfg.AccessibilityOff)
+                Dim savedTheme = JsonAccess.StrPath(node, "theme")
+                If Not String.IsNullOrWhiteSpace(savedTheme) Then cfg.Theme = savedTheme.Trim()
 
                 ' Only a saved value overrides the environment route. Reading an
                 ' absent or empty key must not blank out an id the env provided.
@@ -120,6 +125,7 @@ Namespace Lodestone.UI
                 node("closeConsoleOnLaunch") = CloseConsoleOnLaunch
                 node("forceChineseLanguage") = ForceChineseLanguage
                 node("accessibilityOff") = AccessibilityOff
+                node("theme") = If(Theme, "Light")
                 ' Always written, including empty: clearing the box has to persist,
                 ' otherwise deleting a bad id silently keeps it. Load() ignores an
                 ' empty value, so the environment route still applies.

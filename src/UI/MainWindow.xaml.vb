@@ -96,6 +96,11 @@ Namespace Lodestone.UI
             AddHandler BtnTitleMin.Click, AddressOf OnTitleMinClick
             AddHandler BtnTitleClose.Click, AddressOf OnTitleCloseClick
             AddHandler TxtInstanceSearch.TextChanged, AddressOf OnInstanceSearchChanged
+            AddHandler ComboTheme.SelectionChanged, AddressOf OnThemeChanged
+            AddHandler BtnEntryPackImport.Click, AddressOf OnEntryPackImportClick
+            AddHandler BtnEntryPackExport.Click, AddressOf OnEntryPackExportClick
+            AddHandler BtnEntryModSearch.Click, AddressOf OnEntryModSearchClick
+            AddHandler BtnEntryAbout.Click, AddressOf OnEntryAboutClick
             AddHandler BtnNavLaunch.Click, AddressOf OnNavLaunchClick
             AddHandler BtnNavDownload.Click, AddressOf OnNavDownloadClick
             AddHandler BtnNavMore.Click, AddressOf OnNavMoreClick
@@ -182,6 +187,7 @@ Namespace Lodestone.UI
             TxtHeight.Text = _config.WindowHeight.ToString()
             ChkForceChinese.IsChecked = _config.ForceChineseLanguage
             ChkAccessibilityOff.IsChecked = _config.AccessibilityOff
+            ApplyTheme(_config.Theme)
 
             ' A saved id wins over whatever the environment supplied, because the
             ' user typed it in this window on purpose. An empty saved value leaves
@@ -948,6 +954,65 @@ Namespace Lodestone.UI
 
         ''' <summary>
         ' ------------------------------------------------------------------
+        ' theme switching
+        ' ------------------------------------------------------------------
+
+        ''' <summary>
+        ''' Swap the first merged dictionary (the palette) between Light and Dark.
+        ''' Styles.xaml stays second and resolves everything through DynamicResource,
+        ''' so the whole window restyles in place.
+        ''' </summary>
+        Private Sub ApplyTheme(themeName As String)
+            If Resources Is Nothing OrElse Resources.MergedDictionaries.Count = 0 Then Return
+            Dim isDark As Boolean = String.Equals(themeName, "Dark", StringComparison.OrdinalIgnoreCase)
+            Dim uri As New Uri("/Lodestone;component/src/UI/Theme/" &
+                               If(isDark, "Dark.xaml", "Light.xaml"), UriKind.Relative)
+            Dim palette As New ResourceDictionary() With {.Source = uri}
+            Resources.MergedDictionaries(0) = palette
+            If ComboTheme IsNot Nothing Then
+                ComboTheme.SelectedIndex = If(isDark, 1, 0)
+            End If
+        End Sub
+
+        Private Sub OnThemeChanged(sender As Object, e As SelectionChangedEventArgs)
+            If _config Is Nothing Then Return
+            Dim name As String = If(ComboTheme.SelectedIndex = 1, "Dark", "Light")
+            _config.Theme = name
+            _config.Save()
+            ApplyTheme(name)
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' more-page entry cards: jump to the existing feature, never reimplement
+        ' ------------------------------------------------------------------
+
+        Private Sub OnEntryPackImportClick(sender As Object, e As RoutedEventArgs)
+            ShowPage(PageDownload)
+            SetTitlePage("下载")
+            DownloadTabs.SelectedIndex = 2  ' 整合包
+        End Sub
+
+        Private Sub OnEntryPackExportClick(sender As Object, e As RoutedEventArgs)
+            ShowPage(PageDownload)
+            SetTitlePage("下载")
+            DownloadTabs.SelectedIndex = 2  ' 整合包
+            OnExportPackClick(sender, e)
+        End Sub
+
+        Private Sub OnEntryModSearchClick(sender As Object, e As RoutedEventArgs)
+            ShowPage(PageDownload)
+            SetTitlePage("下载")
+            DownloadTabs.SelectedIndex = 1  ' 模组
+        End Sub
+
+        Private Sub OnEntryAboutClick(sender As Object, e As RoutedEventArgs)
+            ShowPage(PageSettings)
+            SetTitlePage("设置")
+            ShowSettingsCategory(PageSetCatAbout)
+            RefreshAboutPane()
+        End Sub
+
+        ' ------------------------------------------------------------------
         ' instance search
         ' ------------------------------------------------------------------
 
@@ -991,12 +1056,10 @@ Namespace Lodestone.UI
         ''' mutual exclusion to avoid two entries looking active at once.
         ''' </summary>
         Private Sub HighlightRail(active As Button)
-            Dim activeBg As New System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Color.FromRgb(&H1B, &H1D, &H21))
-            Dim activeFg As New System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Color.FromRgb(&HE6, &HE8, &HEB))
-            Dim idleFg As New System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Color.FromRgb(&H8A, &H90, &H99))
+            ' Colour roles come from the active theme dictionary, never literals.
+            Dim activeBg = TryCast(FindResource("AccentPaleBrush"), System.Windows.Media.Brush)
+            Dim activeFg = TryCast(FindResource("TextPrimaryBrush"), System.Windows.Media.Brush)
+            Dim idleFg = TryCast(FindResource("TextSecondaryBrush"), System.Windows.Media.Brush)
 
             For Each b In {BtnNavLaunch, BtnNavDownload, BtnNavMore, BtnNavSettings}
                 ' 'on' is a VB keyword (On Error), so it cannot be a local name.

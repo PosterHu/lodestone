@@ -963,7 +963,7 @@
                 </Grid>
 
                 <Grid x:Name="PageDownload" Visibility="Collapsed">
-                    <Grid Background="#1B1D21">
+                    <Grid Background="{DynamicResource WindowBackgroundBrush}">
                         <Grid.RowDefinitions>
                             <!-- The tab area takes the remaining height and the log keeps a
                                  fixed strip. The reverse (Auto tabs + star log) made the
@@ -976,36 +976,36 @@
 
                         <!-- download sub-tabs -->
                         <TabControl Grid.Row="0" x:Name="DownloadTabs" Margin="12,10,12,0"
-                                    Background="Transparent">
+                                    Style="{StaticResource PclTabControl}">
                             <!-- 原版: installing a plain Mojang version. It lives here
                                  rather than on the launch page, which is now only
                                  the drawer and one launch button. -->
                             <TabItem Header="原版">
-                                <StackPanel Background="#1B1D21" Margin="14,14">
+                                <StackPanel Background="{DynamicResource WindowBackgroundBrush}" Margin="14,14">
                                     <TextBlock Text="安装一个纯原版版本（不带任何加载器）。"
-                                               Foreground="#9AA0A8" FontSize="12" TextWrapping="Wrap" />
+                                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
                                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                         <StackPanel>
-                                            <TextBlock Text="版本" Style="{StaticResource Label}" />
+                                            <TextBlock Text="版本" Style="{StaticResource PclLabel}" />
                                             <ComboBox x:Name="VersionCombo" Width="220"
-                                                      Style="{StaticResource DarkCombo}"
-                                                      ItemContainerStyle="{StaticResource DarkComboItem}"
+                                                      Style="{StaticResource PclComboBox}"
+                                                      ItemContainerStyle="{StaticResource PclComboBoxItem}"
                                                       DisplayMemberPath="Id" />
                                         </StackPanel>
                                         <Button x:Name="BtnInstall" Content="安装此版本"
-                                                Style="{StaticResource PrimaryButton}"
+                                                Style="{StaticResource PclPrimaryButton}"
                                                 VerticalAlignment="Bottom"
                                                 Margin="10,0,0,0" Padding="14,9" FontSize="13" />
                                     </StackPanel>
                                     <TextBlock x:Name="TxtVanillaHint"
                                                Text="正在加载版本列表…"
-                                               Foreground="#5F666F" FontSize="11"
+                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
                                                Margin="0,12,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
                             </TabItem>
 
                             <TabItem Header="模组">
-                                <Grid Background="#1B1D21">
+                                <Grid Background="{DynamicResource WindowBackgroundBrush}">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
                                         <RowDefinition Height="Auto" />
@@ -1013,19 +1013,19 @@
                                     </Grid.RowDefinitions>
 
                                     <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="14,14,14,0">
-                                        <TextBox x:Name="TxtModQuery" Style="{StaticResource FieldBox}"
+                                        <TextBox x:Name="TxtModQuery" Style="{StaticResource PclTextBox}"
                                                  Width="260" />
                                         <Button x:Name="BtnModSearch" Content="搜索"
-                                                Style="{StaticResource FlatButton}"
+                                                Style="{StaticResource PclButton}"
                                                 Padding="14,6" Margin="8,0,0,0" />
-                                        <TextBlock x:Name="TxtModTarget" Text="" Foreground="#6E757E"
+                                        <TextBlock x:Name="TxtModTarget" Text="" Foreground="{DynamicResource TextSecondaryBrush}"
                                                    FontSize="11" VerticalAlignment="Center"
                                                    Margin="14,0,0,0" />
                                     </StackPanel>
 
                                     <TextBlock Grid.Row="1" x:Name="TxtModHint"
                                                Text="输入关键词搜索 Modrinth；留空则按当前实例的版本与加载器浏览。"
-                                               Foreground="#5F666F" FontSize="11" Margin="14,8,14,0"
+                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="14,8,14,0"
                                                TextWrapping="Wrap" />
 
                                     <Grid Grid.Row="2" Margin="0,10,0,0">
@@ -1035,48 +1035,65 @@
                                         </Grid.ColumnDefinitions>
 
                                         <ListBox x:Name="ModList" Grid.Column="0"
-                                                 Style="{StaticResource DarkListBox}"
-                                                 ItemContainerStyle="{StaticResource DarkListItem}"
-                                                 Margin="8,0,0,0">
+                                                 Style="{StaticResource PclListBox}"
+                                                 ItemContainerStyle="{StaticResource PclListItem}"
+                                                 Margin="8,0,0,0"
+                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                            <!-- PCL2-style card grid: each search hit is a card. -->
+                                            <ListBox.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ListBox.ItemsPanel>
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>
-                                                    <StackPanel Margin="2,2">
-                                                        <TextBlock Text="{Binding Title}" Foreground="#E6E8EB"
-                                                                   FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Text="{Binding Description}" Foreground="#7E858E"
-                                                                   FontSize="11" TextWrapping="Wrap" MaxHeight="34"
-                                                                   Margin="0,3,0,0" />
-                                                        <TextBlock Foreground="#5F666F" FontSize="10" Margin="0,4,0,0">
-                                                            <Run Text="{Binding Author, Mode=OneWay}" />
-                                                            <Run Text=" · " />
-                                                            <Run Text="{Binding LatestVersion, Mode=OneWay}" />
-                                                            <Run Text=" · 下载 " />
-                                                            <Run Text="{Binding Downloads, Mode=OneWay}" />
-                                                        </TextBlock>
-                                                    </StackPanel>
+                                                    <Border Width="230" MinHeight="96"
+                                                            Background="{DynamicResource CardBackgroundBrush}"
+                                                            BorderBrush="{DynamicResource CardBorderBrush}"
+                                                            BorderThickness="1" CornerRadius="8"
+                                                            Padding="12,10" Margin="4">
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding Title}"
+                                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                       FontWeight="SemiBold" FontSize="13"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Description}"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                       FontSize="11" TextWrapping="Wrap"
+                                                                       MaxHeight="34" Margin="0,4,0,0" />
+                                                            <TextBlock Foreground="{DynamicResource TextMutedBrush}"
+                                                                       FontSize="10" Margin="0,6,0,0">
+                                                                <Run Text="{Binding Author, Mode=OneWay}" />
+                                                                <Run Text=" · " />
+                                                                <Run Text="{Binding LatestVersion, Mode=OneWay}" />
+                                                                <Run Text=" · 下载 " />
+                                                                <Run Text="{Binding Downloads, Mode=OneWay}" />
+                                                            </TextBlock>
+                                                        </StackPanel>
+                                                    </Border>
                                                 </DataTemplate>
                                             </ListBox.ItemTemplate>
                                         </ListBox>
 
                                         <StackPanel Grid.Column="1" Width="190" Margin="12,0,14,10">
-                                            <TextBlock Text="目标实例" Style="{StaticResource Label}" />
+                                            <TextBlock Text="目标实例" Style="{StaticResource PclLabel}" />
                                             <TextBlock x:Name="TxtModInstance" Text="（未选择）"
-                                                       Foreground="#B9BEC5" FontSize="12"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"
                                                        TextWrapping="Wrap" Margin="0,0,0,12" />
 
-                                            <TextBlock Text="版本" Style="{StaticResource Label}" />
+                                            <TextBlock Text="版本" Style="{StaticResource PclLabel}" />
                                             <ComboBox x:Name="ModVersionCombo" Width="180"
-                                                      Style="{StaticResource DarkCombo}"
-                                                      ItemContainerStyle="{StaticResource DarkComboItem}"
+                                                      Style="{StaticResource PclComboBox}"
+                                                      ItemContainerStyle="{StaticResource PclComboBoxItem}"
                                                       DisplayMemberPath="VersionNumber" Margin="0,0,0,12" />
 
                                             <Button x:Name="BtnModInstall" Content="安装到实例"
-                                                    Style="{StaticResource PrimaryButton}"
+                                                    Style="{StaticResource PclPrimaryButton}"
                                                     Padding="10,8" FontSize="13" />
                                             <Button x:Name="BtnModMore" Content="加载更多"
-                                                    Style="{StaticResource FlatButton}"
+                                                    Style="{StaticResource PclButton}"
                                                     Padding="10,6" FontSize="12" Margin="0,8,0,0" />
-                                            <TextBlock x:Name="TxtModStatus" Text="" Foreground="#8A9099"
+                                            <TextBlock x:Name="TxtModStatus" Text="" Foreground="{DynamicResource TextSecondaryBrush}"
                                                        FontSize="11" Margin="0,10,0,0"
                                                        TextWrapping="Wrap" />
                                         </StackPanel>
@@ -1085,116 +1102,116 @@
                             </TabItem>
 
                             <TabItem x:Name="TabPack" Header="整合包">
-                                <StackPanel Background="#1B1D21" Margin="14,14">
+                                <StackPanel Background="{DynamicResource WindowBackgroundBrush}" Margin="14,14">
                                     <TextBlock Text="支持 .mrpack / CurseForge 压缩包 / MultiMC 格式。"
-                                               Foreground="#9AA0A8" FontSize="12" />
+                                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
                                     <TextBlock Text="整合包会解压到当前游戏目录（mods / config 与其他版本共用），并新建一个可直接启动的版本条目。"
-                                               Foreground="#5F666F" FontSize="11" Margin="0,4,0,0"
+                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,4,0,0"
                                                TextWrapping="Wrap" />
 
-                                    <TextBox x:Name="TxtPackPath" Style="{StaticResource FieldBox}"
+                                    <TextBox x:Name="TxtPackPath" Style="{StaticResource PclTextBox}"
                                              Margin="0,14,0,0" IsReadOnly="True" />
                                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                                         <Button x:Name="BtnPackBrowse" Content="选择文件…"
-                                                Style="{StaticResource FlatButton}" Padding="14,7" />
+                                                Style="{StaticResource PclButton}" Padding="14,7" />
                                         <Button x:Name="BtnPackInstall" Content="安装整合包"
-                                                Style="{StaticResource PrimaryButton}"
+                                                Style="{StaticResource PclPrimaryButton}"
                                                 Padding="16,9" FontSize="13" Margin="10,0,0,0" />
                                     </StackPanel>
 
-                                    <TextBlock x:Name="TxtPackInfo" Text="" Foreground="#B9BEC5"
+                                    <TextBlock x:Name="TxtPackInfo" Text="" Foreground="{DynamicResource TextPrimaryBrush}"
                                                FontSize="12" Margin="0,14,0,0" TextWrapping="Wrap" />
-                                    <TextBlock x:Name="TxtPackStatus" Text="" Foreground="#8A9099"
+                                    <TextBlock x:Name="TxtPackStatus" Text="" Foreground="{DynamicResource TextSecondaryBrush}"
                                                FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap" />
 
-                                    <Separator Background="#2A2D33" Margin="0,18,0,0" />
+                                    <Separator Background="{DynamicResource DividerBrush}" Margin="0,18,0,0" />
 
-                                    <TextBlock Text="导出当前实例为整合包" Foreground="#D8DCE2"
+                                    <TextBlock Text="导出当前实例为整合包" Foreground="{DynamicResource TextPrimaryBrush}"
                                                FontSize="13" FontWeight="SemiBold" Margin="0,16,0,0" />
                                     <TextBlock Text="生成 .mrpack：Modrinth 上能识别的 mod 只记录下载链接（几十 KB），其余的连同 config 一起打包。"
-                                               Foreground="#5F666F" FontSize="11" Margin="0,4,0,0"
+                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,4,0,0"
                                                TextWrapping="Wrap" />
 
                                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                        <TextBlock Text="包名" Foreground="#8A9099" FontSize="12"
+                                        <TextBlock Text="包名" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
                                                    VerticalAlignment="Center" Width="42" />
-                                        <TextBox x:Name="TxtExportName" Style="{StaticResource FieldBox}"
+                                        <TextBox x:Name="TxtExportName" Style="{StaticResource PclTextBox}"
                                                  Width="230" />
-                                        <TextBlock Text="版本" Foreground="#8A9099" FontSize="12"
+                                        <TextBlock Text="版本" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
                                                    VerticalAlignment="Center" Width="42" Margin="12,0,0,0" />
-                                        <TextBox x:Name="TxtExportVersion" Style="{StaticResource FieldBox}"
+                                        <TextBox x:Name="TxtExportVersion" Style="{StaticResource PclTextBox}"
                                                  Width="90" Text="1.0" />
                                     </StackPanel>
 
                                     <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                        <CheckBox x:Name="ChkExportBundle" Foreground="#B9BEC5"
+                                        <CheckBox x:Name="ChkExportBundle" Foreground="{DynamicResource TextPrimaryBrush}"
                                                   FontSize="12" VerticalAlignment="Center"
                                                   Content="把 mod 也打进包里（离线可用，体积大）" />
-                                        <CheckBox x:Name="ChkExportSaves" Foreground="#B9BEC5"
+                                        <CheckBox x:Name="ChkExportSaves" Foreground="{DynamicResource TextPrimaryBrush}"
                                                   FontSize="12" VerticalAlignment="Center"
                                                   Margin="18,0,0,0" Content="包含存档" />
                                     </StackPanel>
 
                                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                         <Button x:Name="BtnExportPack" Content="导出整合包…"
-                                                Style="{StaticResource PrimaryButton}"
+                                                Style="{StaticResource PclPrimaryButton}"
                                                 Padding="16,9" FontSize="13" />
                                     </StackPanel>
-                                    <TextBlock x:Name="TxtExportStatus" Text="" Foreground="#8A9099"
+                                    <TextBlock x:Name="TxtExportStatus" Text="" Foreground="{DynamicResource TextSecondaryBrush}"
                                                FontSize="11" Margin="0,10,0,0" TextWrapping="Wrap" />
-                                    <TextBlock x:Name="TxtExportSource" Text="" Foreground="#5F666F"
+                                    <TextBlock x:Name="TxtExportSource" Text="" Foreground="{DynamicResource TextMutedBrush}"
                                                FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
                             </TabItem>
 
                             <TabItem Header="加载器">
-                                <StackPanel Background="#1B1D21" Margin="14,14">
+                                <StackPanel Background="{DynamicResource WindowBackgroundBrush}" Margin="14,14">
                                     <TextBlock Text="为已安装的原版版本添加 Forge / NeoForge / Fabric / Quilt。"
-                                               Foreground="#9AA0A8" FontSize="12" TextWrapping="Wrap" />
+                                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
                                     <TextBlock Text="加载器只覆盖原版版本，所以请先装好对应的原版。"
-                                               Foreground="#5F666F" FontSize="11" Margin="0,4,0,0"
+                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,4,0,0"
                                                TextWrapping="Wrap" />
 
                                     <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                                         <StackPanel>
-                                            <TextBlock Text="Minecraft 版本" Style="{StaticResource Label}" />
-                                            <TextBox x:Name="TxtLoaderMc" Style="{StaticResource FieldBox}"
+                                            <TextBlock Text="Minecraft 版本" Style="{StaticResource PclLabel}" />
+                                            <TextBox x:Name="TxtLoaderMc" Style="{StaticResource PclTextBox}"
                                                      Width="150" />
                                         </StackPanel>
                                         <StackPanel Margin="12,0,0,0">
-                                            <TextBlock Text="加载器" Style="{StaticResource Label}" />
+                                            <TextBlock Text="加载器" Style="{StaticResource PclLabel}" />
                                             <ComboBox x:Name="LoaderKindCombo" Width="150"
-                                                      Style="{StaticResource DarkCombo}"
-                                                      ItemContainerStyle="{StaticResource DarkComboItem}" />
+                                                      Style="{StaticResource PclComboBox}"
+                                                      ItemContainerStyle="{StaticResource PclComboBoxItem}" />
                                         </StackPanel>
                                         <Button x:Name="BtnLoaderQuery" Content="查询版本"
-                                                Style="{StaticResource FlatButton}"
+                                                Style="{StaticResource PclButton}"
                                                 VerticalAlignment="Bottom" Padding="14,8" />
                                     </StackPanel>
 
                                     <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
                                         <StackPanel>
-                                            <TextBlock Text="加载器版本" Style="{StaticResource Label}" />
+                                            <TextBlock Text="加载器版本" Style="{StaticResource PclLabel}" />
                                             <ComboBox x:Name="LoaderBuildCombo" Width="230"
-                                                      Style="{StaticResource DarkCombo}"
-                                                      ItemContainerStyle="{StaticResource DarkComboItem}"
+                                                      Style="{StaticResource PclComboBox}"
+                                                      ItemContainerStyle="{StaticResource PclComboBoxItem}"
                                                       DisplayMemberPath="LoaderVersion" />
                                         </StackPanel>
                                         <Button x:Name="BtnLoaderInstall" Content="安装加载器"
-                                                Style="{StaticResource PrimaryButton}"
+                                                Style="{StaticResource PclPrimaryButton}"
                                                 VerticalAlignment="Bottom" Padding="16,9" FontSize="13"
                                                 Margin="10,0,0,0" />
                                     </StackPanel>
 
-                                    <TextBlock x:Name="TxtLoaderStatus" Text="" Foreground="#8A9099"
+                                    <TextBlock x:Name="TxtLoaderStatus" Text="" Foreground="{DynamicResource TextSecondaryBrush}"
                                                FontSize="11" Margin="0,12,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
                             </TabItem>
                         </TabControl>
 
                         <!-- the download tab's status line doubles as its log area -->
-                        <TextBox x:Name="DownloadLog" Grid.Row="1" Background="#141619"
-                                 Foreground="#7E858E" BorderThickness="0" IsReadOnly="True"
+                        <TextBox x:Name="DownloadLog" Grid.Row="1" Background="{DynamicResource LogBackgroundBrush}"
+                                 Foreground="{DynamicResource TextSecondaryBrush}" BorderThickness="0" IsReadOnly="True"
                                  AcceptsReturn="True" FontFamily="Consolas" FontSize="11"
                                  Padding="10" Margin="0,6,0,0"
                                  VerticalScrollBarVisibility="Auto"
@@ -1206,9 +1223,56 @@
                     <!-- 日志 and 账户 both live under 更多. The rail stays at four
                          entries; 账号管理 opens this page with 账户 already
                          selected, so neither tab needs its own rail entry. -->
-                    <TabControl x:Name="MoreTabs" Background="#1B1D21" BorderThickness="0">
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+
+                        <!-- PCL2-style entry card grid. Each card jumps to the
+                             existing feature; no functionality is reimplemented. -->
+                        <UniformGrid Grid.Row="0" Columns="4" Margin="0,0,0,12">
+                            <Button x:Name="BtnEntryPackImport" Style="{StaticResource PclButton}"
+                                    Margin="0,0,6,0" Height="76" Padding="10,8">
+                                <StackPanel>
+                                    <TextBlock Text="整合包导入" FontWeight="SemiBold" FontSize="13"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="mrpack / CurseForge / MultiMC" FontSize="10"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="BtnEntryPackExport" Style="{StaticResource PclButton}"
+                                    Margin="6,0,6,0" Height="76" Padding="10,8">
+                                <StackPanel>
+                                    <TextBlock Text="整合包导出" FontWeight="SemiBold" FontSize="13"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="导出当前实例为 mrpack" FontSize="10"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="BtnEntryModSearch" Style="{StaticResource PclButton}"
+                                    Margin="6,0,6,0" Height="76" Padding="10,8">
+                                <StackPanel>
+                                    <TextBlock Text="Mod 搜索" FontWeight="SemiBold" FontSize="13"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="Modrinth 模组搜索与安装" FontSize="10"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="BtnEntryAbout" Style="{StaticResource PclButton}"
+                                    Margin="6,0,0,0" Height="76" Padding="10,8">
+                                <StackPanel>
+                                    <TextBlock Text="关于" FontWeight="SemiBold" FontSize="13"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="版本与配置文件位置" FontSize="10"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Button>
+                        </UniformGrid>
+
+                        <TabControl Grid.Row="1" x:Name="MoreTabs" Style="{StaticResource PclTabControl}">
                     <TabItem Header="日志">
-                    <TextBox x:Name="LogBox" Background="#141619" Foreground="#B9BEC5"
+                    <TextBox x:Name="LogBox" Background="{DynamicResource LogBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
                              BorderThickness="0" IsReadOnly="True" AcceptsReturn="True"
                              FontFamily="Consolas" FontSize="12" Padding="10"
                              VerticalScrollBarVisibility="Auto"
@@ -1217,22 +1281,22 @@
                 </TabItem>
 
                 <TabItem x:Name="TabAccount" Header="账户">
-                    <ScrollViewer Background="#1B1D21" VerticalScrollBarVisibility="Auto">
+                    <ScrollViewer Background="{DynamicResource WindowBackgroundBrush}" VerticalScrollBarVisibility="Auto">
                         <StackPanel Margin="14,12">
 
                             <!-- Saved accounts. Selecting one does not switch the
                                  active account by itself; the explicit button does,
                                  so a stray click cannot change what launches. -->
-                            <TextBlock Text="已保存账户" Style="{StaticResource Label}" />
+                            <TextBlock Text="已保存账户" Style="{StaticResource PclLabel}" />
                             <ListBox x:Name="AccountList" Height="118" MaxHeight="118"
-                                     Style="{StaticResource DarkListBox}"
-                                     ItemContainerStyle="{StaticResource DarkListItem}">
+                                     Style="{StaticResource PclListBox}"
+                                     ItemContainerStyle="{StaticResource PclListItem}">
                                 <ListBox.ItemTemplate>
                                     <DataTemplate>
                                         <StackPanel Margin="2,2">
-                                            <TextBlock Text="{Binding Display}" Foreground="#E6E8EB"
+                                            <TextBlock Text="{Binding Display}" Foreground="{DynamicResource TextPrimaryBrush}"
                                                        FontWeight="SemiBold" TextTrimming="CharacterEllipsis" />
-                                            <TextBlock Text="{Binding Detail}" Foreground="#6E757E"
+                                            <TextBlock Text="{Binding Detail}" Foreground="{DynamicResource TextSecondaryBrush}"
                                                        FontSize="10" Margin="0,2,0,0"
                                                        TextTrimming="CharacterEllipsis" />
                                         </StackPanel>
@@ -1240,51 +1304,51 @@
                                 </ListBox.ItemTemplate>
                             </ListBox>
                             <TextBlock x:Name="TxtAccountListEmpty" Text="还没有保存的账户。登录后会自动保存。"
-                                       Foreground="#5F666F" FontSize="11" Margin="0,6,0,0" />
+                                       Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,6,0,0" />
 
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                 <Button x:Name="BtnAccountActivate" Content="设为当前"
-                                        Style="{StaticResource FlatButton}" Width="100"
+                                        Style="{StaticResource PclButton}" Width="100"
                                         Padding="10,6" IsEnabled="False" />
                                 <Button x:Name="BtnAccountDelete" Content="删除"
-                                        Style="{StaticResource DangerButton}" Width="80"
+                                        Style="{StaticResource PclDangerButton}" Width="80"
                                         Margin="8,0,0,0" Padding="10,6" IsEnabled="False" />
                             </StackPanel>
 
-                            <TextBlock Text="当前账户" Style="{StaticResource Label}" Margin="0,16,0,0" />
-                            <TextBlock x:Name="TxtAccountName" Text="未登录" Foreground="#F0F2F4"
+                            <TextBlock Text="当前账户" Style="{StaticResource PclLabel}" Margin="0,16,0,0" />
+                            <TextBlock x:Name="TxtAccountName" Text="未登录" Foreground="{DynamicResource TextPrimaryBrush}"
                                        FontSize="16" FontWeight="SemiBold" />
-                            <TextBlock x:Name="TxtAccountDetail" Text="" Foreground="#6E757E"
+                            <TextBlock x:Name="TxtAccountDetail" Text="" Foreground="{DynamicResource TextSecondaryBrush}"
                                        FontSize="12" Margin="0,4,0,0" TextWrapping="Wrap" />
 
                             <!-- Client id box: this is the whole reason the public build
                                  ships without one. Never bake an id into source. -->
-                            <Border Background="#212429" CornerRadius="8" Padding="14,12"
+                            <Border Background="{DynamicResource CardAltBackgroundBrush}" CornerRadius="8" Padding="14,12"
                                     Margin="0,12,0,0">
                                 <StackPanel>
                                     <TextBlock Text="微软 Client ID（Azure 应用 ID）"
-                                               Style="{StaticResource Label}" />
+                                               Style="{StaticResource PclLabel}" />
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBox x:Name="TxtClientId" Style="{StaticResource FieldBox}"
+                                        <TextBox x:Name="TxtClientId" Style="{StaticResource PclTextBox}"
                                                  Width="360" />
                                         <Button x:Name="BtnSaveClientId" Content="保存"
-                                                Style="{StaticResource FlatButton}"
+                                                Style="{StaticResource PclButton}"
                                                 Margin="8,0,0,0" Padding="12,6" />
                                     </StackPanel>
-                                    <TextBlock x:Name="TxtClientIdSource" Text="" Foreground="#6E757E"
+                                    <TextBlock x:Name="TxtClientIdSource" Text="" Foreground="{DynamicResource TextSecondaryBrush}"
                                                FontSize="11" Margin="0,7,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
                             </Border>
 
                             <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
                                 <Button x:Name="BtnMsLogin" Content="正版登录"
-                                        Style="{StaticResource PrimaryButton}" Width="130"
+                                        Style="{StaticResource PclPrimaryButton}" Width="130"
                                         Padding="12,9" />
                                 <Button x:Name="BtnOfflineLogin" Content="离线登录"
-                                        Style="{StaticResource FlatButton}" Width="110"
+                                        Style="{StaticResource PclButton}" Width="110"
                                         Margin="10,0,0,0" />
                                 <Button x:Name="BtnSignOut" Content="退出登录"
-                                        Style="{StaticResource DangerButton}" Width="110"
+                                        Style="{StaticResource PclDangerButton}" Width="110"
                                         Margin="10,0,0,0" IsEnabled="False" />
                             </StackPanel>
 
@@ -1292,27 +1356,27 @@
                                  This is not per-version: the same third-party account
                                  works for every installed version, which is why it
                                  lives in the account page and not in 版本设置. -->
-                            <Border Background="#212429" CornerRadius="8" Padding="14,12"
+                            <Border Background="{DynamicResource CardAltBackgroundBrush}" CornerRadius="8" Padding="14,12"
                                     Margin="0,14,0,0">
                                 <StackPanel>
                                     <TextBlock Text="外置登录（第三方皮肤站）"
-                                               Style="{StaticResource Label}" />
+                                               Style="{StaticResource PclLabel}" />
                                     <TextBlock Text="支持 LittleSkin 等 authlib-injector 服务器。也可以直接把令牌 JSON 文件拖进窗口，自动登录。"
-                                               Foreground="#5F666F" FontSize="11"
+                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
                                                TextWrapping="Wrap" Margin="0,0,0,8" />
                                     <StackPanel Orientation="Horizontal">
                                         <StackPanel>
-                                            <TextBlock Text="服务器地址" Style="{StaticResource Label}"
+                                            <TextBlock Text="服务器地址" Style="{StaticResource PclLabel}"
                                                        FontSize="11" />
                                             <TextBox x:Name="TxtAuthlibServer"
-                                                     Style="{StaticResource FieldBox}" Width="230" />
+                                                     Style="{StaticResource PclTextBox}" Width="230" />
                                         </StackPanel>
                                         <StackPanel Margin="8,0,0,0">
                                             <TextBlock Text="密码（仅本次使用，不保存）"
-                                                       Style="{StaticResource Label}" FontSize="11" />
+                                                       Style="{StaticResource PclLabel}" FontSize="11" />
                                             <PasswordBox x:Name="TxtAuthlibPassword" Width="150"
-                                                         Background="#23262B" Foreground="#E6E8EB"
-                                                         BorderBrush="#353A42" BorderThickness="1"
+                                                         Background="{DynamicResource ButtonBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                                         BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1"
                                                          Padding="8,6" Height="32" />
                                         </StackPanel>
                                     </StackPanel>
@@ -1322,15 +1386,15 @@
                                          visible rather than silently taking the first. -->
                                     <StackPanel x:Name="PanelAuthlibProfile" Orientation="Horizontal"
                                                 Margin="0,8,0,0" Visibility="Collapsed">
-                                        <TextBlock Text="角色" Style="{StaticResource Label}"
+                                        <TextBlock Text="角色" Style="{StaticResource PclLabel}"
                                                    FontSize="11" VerticalAlignment="Center" />
                                         <ComboBox x:Name="ComboAuthlibProfile" Width="200"
                                                   Margin="8,0,0,0"
-                                                  Background="#23262B" Foreground="#E6E8EB"
-                                                  BorderBrush="#353A42" BorderThickness="1"
+                                                  Background="{DynamicResource ButtonBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                                  BorderBrush="{DynamicResource InputBorderBrush}" BorderThickness="1"
                                                   Padding="8,5" Height="30" />
                                         <Button x:Name="BtnAuthlibUseProfile" Content="用这个角色登录"
-                                                Style="{StaticResource FlatButton}"
+                                                Style="{StaticResource PclButton}"
                                                 Padding="12,7" FontSize="12" Margin="8,0,0,0" />
                                     </StackPanel>
                                     <Grid Margin="0,8,0,0">
@@ -1345,15 +1409,15 @@
                                         </Grid.ColumnDefinitions>
                                         <Button x:Name="BtnAuthlibLogin" Content="外置登录"
                                                 Grid.Column="0"
-                                                Style="{StaticResource PrimaryButton}"
+                                                Style="{StaticResource PclPrimaryButton}"
                                                 Padding="14,8" FontSize="13" />
                                         <Button x:Name="BtnAuthlibDropHint" Content="拖入令牌文件…"
                                                 Grid.Column="1"
-                                                Style="{StaticResource FlatButton}"
+                                                Style="{StaticResource PclButton}"
                                                 Padding="12,7" FontSize="12" Margin="8,0,0,0" />
                                         <TextBlock x:Name="TxtAuthlibStatus" Text=""
                                                    Grid.Column="2"
-                                                   Foreground="#6E757E" FontSize="11"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"
                                                    VerticalAlignment="Center" Margin="12,0,0,0"
                                                    TextTrimming="CharacterEllipsis" />
                                     </Grid>
@@ -1362,35 +1426,36 @@
 
                             <!-- Device code: the user has to read this off the screen and
                                  type it in a browser, so it is large and copyable. -->
-                            <Border x:Name="PanelDeviceCode" Background="#212429" CornerRadius="8"
+                            <Border x:Name="PanelDeviceCode" Background="{DynamicResource CardAltBackgroundBrush}" CornerRadius="8"
                                     Padding="14,12" Margin="0,12,0,0" Visibility="Collapsed">
                                 <StackPanel>
                                     <TextBlock Text="在浏览器中打开下面的地址，并输入代码"
-                                               Style="{StaticResource Label}" />
+                                               Style="{StaticResource PclLabel}" />
                                     <StackPanel Orientation="Horizontal">
-                                        <TextBox x:Name="TxtDeviceUri" Style="{StaticResource FieldBox}"
+                                        <TextBox x:Name="TxtDeviceUri" Style="{StaticResource PclTextBox}"
                                                  Width="360" IsReadOnly="True" />
                                         <Button x:Name="BtnOpenDeviceUri" Content="打开浏览器"
-                                                Style="{StaticResource FlatButton}"
+                                                Style="{StaticResource PclButton}"
                                                 Margin="8,0,0,0" Padding="12,6" />
                                     </StackPanel>
-                                    <TextBox x:Name="TxtDeviceCode" Background="#2D3138"
-                                             Foreground="#8ED08E" BorderThickness="0" IsReadOnly="True"
+                                    <TextBox x:Name="TxtDeviceCode" Background="{DynamicResource ButtonHoverBrush}"
+                                             Foreground="{DynamicResource AccentBrush}" BorderThickness="0" IsReadOnly="True"
                                              FontFamily="Consolas" FontSize="22" FontWeight="Bold"
                                              Margin="0,10,0,0" Padding="10,6" Width="240"
                                              HorizontalAlignment="Left" />
                                 </StackPanel>
                             </Border>
 
-                            <TextBlock x:Name="TxtAccountMessage" Text="" Foreground="#9AA0A8"
+                            <TextBlock x:Name="TxtAccountMessage" Text="" Foreground="{DynamicResource TextSecondaryBrush}"
                                        FontSize="12" Margin="0,12,0,0" TextWrapping="Wrap" />
                             <TextBlock Text="账户令牌以 Windows DPAPI 加密后保存在本机，仅当前 Windows 账户可解密；换机或换账户后需要重新登录。"
-                                       Foreground="#5F666F" FontSize="11" Margin="0,8,0,0"
+                                       Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,8,0,0"
                                        TextWrapping="Wrap" />
                         </StackPanel>
                     </ScrollViewer>
                     </TabItem>
-                    </TabControl>
+                        </TabControl>
+                    </Grid>
                 </Grid>
 
                 <Grid x:Name="PageSettings" Visibility="Collapsed">
@@ -1404,7 +1469,7 @@
                             <RowDefinition Height="*" />
                         </Grid.RowDefinitions>
 
-                        <TextBlock Grid.Row="0" Text="启动器设置" Foreground="#F0F2F4"
+                        <TextBlock Grid.Row="0" Text="启动器设置" Foreground="{DynamicResource TextPrimaryBrush}"
                                    FontSize="15" FontWeight="SemiBold" />
 
                         <Grid Grid.Row="1" Margin="0,12,0,0">
@@ -1415,11 +1480,11 @@
 
                             <StackPanel Grid.Column="0" Margin="0,0,10,0">
                                 <Button x:Name="BtnSetCatLaunch" Content="启动"
-                                        Style="{StaticResource CatButton}" />
+                                        Style="{StaticResource PclCategoryButton}" />
                                 <Button x:Name="BtnSetCatDir" Content="目录与身份"
-                                        Style="{StaticResource CatButton}" />
+                                        Style="{StaticResource PclCategoryButton}" />
                                 <Button x:Name="BtnSetCatAbout" Content="关于"
-                                        Style="{StaticResource CatButton}" />
+                                        Style="{StaticResource PclCategoryButton}" />
                             </StackPanel>
 
                             <Grid Grid.Column="1">
@@ -1427,14 +1492,14 @@
                                 <ScrollViewer x:Name="PageSetCatLaunch"
                                               VerticalScrollBarVisibility="Auto">
                                     <StackPanel>
-                                        <Border Background="#16181B" CornerRadius="8"
-                                                BorderBrush="#262A30" BorderThickness="1"
+                                        <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="8"
+                                                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
                                                 Padding="14,12">
                                             <StackPanel>
                                                 <TextBlock Text="全局默认值"
-                                                           Foreground="#8A9099" FontSize="11" />
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
                                                 <TextBlock Text="版本设置里留空的项会使用这里的值。"
-                                                           Foreground="#5F666F" FontSize="11"
+                                                           Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
                                                            Margin="0,3,0,0" TextWrapping="Wrap" />
                                                 <Grid Margin="0,14,0,0">
                                                     <Grid.ColumnDefinitions>
@@ -1443,46 +1508,46 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0">
-                                                        <TextBlock Text="最大内存 (MB)" Style="{StaticResource Label}" />
-                                                        <TextBox x:Name="TxtMemory" Style="{StaticResource FieldBox}"
+                                                        <TextBlock Text="最大内存 (MB)" Style="{StaticResource PclLabel}" />
+                                                        <TextBox x:Name="TxtMemory" Style="{StaticResource PclTextBox}"
                                                                  Width="130" />
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="1" Margin="14,0,0,0">
-                                                        <TextBlock Text="窗口宽" Style="{StaticResource Label}" />
-                                                        <TextBox x:Name="TxtWidth" Style="{StaticResource FieldBox}"
+                                                        <TextBlock Text="窗口宽" Style="{StaticResource PclLabel}" />
+                                                        <TextBox x:Name="TxtWidth" Style="{StaticResource PclTextBox}"
                                                                  Width="90" />
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="2" Margin="14,0,0,0">
-                                                        <TextBlock Text="窗口高" Style="{StaticResource Label}" />
-                                                        <TextBox x:Name="TxtHeight" Style="{StaticResource FieldBox}"
+                                                        <TextBlock Text="窗口高" Style="{StaticResource PclLabel}" />
+                                                        <TextBox x:Name="TxtHeight" Style="{StaticResource PclTextBox}"
                                                                  Width="90" />
                                                     </StackPanel>
                                                 </Grid>
                                             </StackPanel>
                                         </Border>
 
-                                        <Border Background="#16181B" CornerRadius="8"
-                                                BorderBrush="#262A30" BorderThickness="1"
+                                        <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="8"
+                                                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
                                                 Padding="14,12" Margin="0,12,0,0">
                                             <StackPanel>
                                                 <TextBlock Text="启动设置"
-                                                           Foreground="#8A9099" FontSize="11" />
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
                                                 <TextBlock Text="在每次启动前写入 options.txt。游戏退出时会重写这个文件，所以只能每次启动前重新应用。"
-                                                           Foreground="#5F666F" FontSize="11"
+                                                           Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
                                                            Margin="0,3,0,0" TextWrapping="Wrap" />
                                                 <CheckBox x:Name="ChkForceChinese"
                                                           Content="默认语言设为简体中文"
-                                                          Foreground="#B9BEC5" FontSize="12"
+                                                          Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"
                                                           Margin="0,12,0,0" IsChecked="True" />
                                                 <CheckBox x:Name="ChkAccessibilityOff"
                                                           Content="关闭辅助功能（自动跳跃 / 复述 / 字幕 / 高对比度 / 视角摇晃 / 视场畸变）"
-                                                          Foreground="#B9BEC5" FontSize="12"
+                                                          Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"
                                                           Margin="0,8,0,0" IsChecked="True" />
                                             </StackPanel>
                                         </Border>
 
                                         <Button x:Name="BtnApply" Content="保存设置"
-                                                Style="{StaticResource PrimaryButton}"
+                                                Style="{StaticResource PclPrimaryButton}"
                                                 Width="120" HorizontalAlignment="Left"
                                                 Padding="0,8" Margin="0,14,0,0" />
                                     </StackPanel>
@@ -1491,42 +1556,42 @@
                                 <ScrollViewer x:Name="PageSetCatDir" Visibility="Collapsed"
                                               VerticalScrollBarVisibility="Auto">
                                     <StackPanel>
-                                        <Border Background="#16181B" CornerRadius="8"
-                                                BorderBrush="#262A30" BorderThickness="1"
+                                        <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="8"
+                                                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
                                                 Padding="14,12">
                                             <StackPanel>
                                                 <TextBlock Text="游戏目录"
-                                                           Style="{StaticResource Label}" />
+                                                           Style="{StaticResource PclLabel}" />
                                                 <Grid Margin="0,0,0,4">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="*" />
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <TextBox x:Name="TxtGameRoot"
-                                                             Style="{StaticResource FieldBox}" />
+                                                             Style="{StaticResource PclTextBox}" />
                                                     <Button x:Name="BtnBrowseRoot" Grid.Column="1"
                                                             Content="浏览…"
-                                                            Style="{StaticResource FlatButton}"
+                                                            Style="{StaticResource PclButton}"
                                                             Padding="10,5" FontSize="12"
                                                             Margin="8,0,0,0" />
                                                 </Grid>
                                                 <TextBlock Text="安装的版本、mods 和存档都在这个目录下。"
-                                                           Foreground="#5F666F" FontSize="11"
+                                                           Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
                                                            Margin="0,0,0,14" TextWrapping="Wrap" />
 
                                                 <TextBlock Text="离线玩家名"
-                                                           Style="{StaticResource Label}" />
+                                                           Style="{StaticResource PclLabel}" />
                                                 <TextBox x:Name="TxtPlayer"
-                                                         Style="{StaticResource FieldBox}"
+                                                         Style="{StaticResource PclTextBox}"
                                                          Width="220" HorizontalAlignment="Left" />
                                                 <TextBlock Text="只在离线登录时使用；正版登录用账号里的名字。"
-                                                           Foreground="#5F666F" FontSize="11"
+                                                           Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
                                                            Margin="0,4,0,0" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </Border>
 
                                         <Button x:Name="BtnApplyDir" Content="保存设置"
-                                                Style="{StaticResource PrimaryButton}"
+                                                Style="{StaticResource PclPrimaryButton}"
                                                 Width="120" HorizontalAlignment="Left"
                                                 Padding="0,8" Margin="0,14,0,0" />
                                     </StackPanel>
@@ -1535,24 +1600,41 @@
                                 <ScrollViewer x:Name="PageSetCatAbout" Visibility="Collapsed"
                                               VerticalScrollBarVisibility="Auto">
                                     <StackPanel>
-                                        <Border Background="#16181B" CornerRadius="8"
-                                                BorderBrush="#262A30" BorderThickness="1"
+                                                                                 <!-- Theme switch: the two dictionaries share all
+                                              role keys, so swapping the merged dictionary
+                                              reskins every control at once. -->
+                                         <Border Style="{StaticResource PclCard}" Margin="0,0,0,12">
+                                             <StackPanel>
+                                                 <TextBlock Text="外观主题" Style="{StaticResource PclLabel}" />
+                                                 <ComboBox x:Name="ComboTheme" Width="180"
+                                                           Style="{StaticResource PclComboBox}"
+                                                           ItemContainerStyle="{StaticResource PclComboBoxItem}"
+                                                           SelectedIndex="0">
+                                                     <ComboBoxItem Content="浅色（PCL2 风格）" />
+                                                     <ComboBoxItem Content="深色" />
+                                                 </ComboBox>
+                                                 <TextBlock Text="切换后立即生效，并保存到配置文件。"
+                                                            Foreground="{DynamicResource TextMutedBrush}"
+                                                            FontSize="11" Margin="0,7,0,0" />
+                                             </StackPanel>
+                                         </Border><Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="8"
+                                                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
                                                 Padding="14,12">
                                             <StackPanel>
-                                                <TextBlock Text="LODESTONE" Foreground="#F0F2F4"
+                                                <TextBlock Text="LODESTONE" Foreground="{DynamicResource TextPrimaryBrush}"
                                                            FontSize="15" FontWeight="SemiBold" />
                                                 <TextBlock x:Name="TxtAboutVersion" Text=""
-                                                           Foreground="#8A9099" FontSize="11"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"
                                                            Margin="0,3,0,0" />
-                                                <Border Height="1" Background="#262A30"
+                                                <Border Height="1" Background="{DynamicResource CardBorderBrush}"
                                                         Margin="0,12" />
-                                                <TextBlock Text="配置文件" Foreground="#6E757E"
+                                                <TextBlock Text="配置文件" Foreground="{DynamicResource TextSecondaryBrush}"
                                                            FontSize="11" />
                                                 <TextBlock x:Name="TxtAboutConfig" Text=""
-                                                           Foreground="#C6CBD2" FontSize="11"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" FontSize="11"
                                                            Margin="0,3,0,0" TextWrapping="Wrap" />
                                                 <TextBlock Text="设置保存在这里，不写入游戏目录。"
-                                                           Foreground="#5F666F" FontSize="11"
+                                                           Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
                                                            Margin="0,3,0,0" TextWrapping="Wrap" />
                                             </StackPanel>
                                         </Border>
