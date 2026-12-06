@@ -113,6 +113,12 @@
 **下一个人只需**：在有凭据的终端里执行 `git push origin master`。
 代码与提交已在本地就绪，不需要重新编译或测试。
 
+最新状态（goal 第 1–8 项全部完成）：本地 `master` 相对 `origin/master`
+**ahead 18**，工作树干净，README.md / README-EN.md 均已更新 UI 说明。
+最后一次全量验证：Core + Launcher 编译成功，9 套件全绿
+（101/157/52/47+2skip/43/63/38/33/29），`verify-config.ps1` 与
+`verify-theme.ps1` 均通过。只差 push 这一步。
+
 ## 6. 提交历史
 
 - `a613048` 修复渲染脚本的中文路径加载问题
