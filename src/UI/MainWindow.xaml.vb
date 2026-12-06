@@ -429,14 +429,10 @@ Namespace Lodestone.UI
                 g.Visibility = If(Object.ReferenceEquals(g, pane), Visibility.Visible, Visibility.Collapsed)
             Next
 
-            Dim activeBg As New System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Color.FromRgb(&H2F, &H35, &H3D))
-            Dim clear As New System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Colors.Transparent)
-            Dim activeFg As New System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Color.FromRgb(&HF0, &HF2, &HF4))
-            Dim idleFg As New System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Color.FromRgb(&H8A, &H90, &H99))
+            Dim activeBg = TryCast(FindResource("AccentPaleBrush"), System.Windows.Media.Brush)
+            Dim clear = System.Windows.Media.Brushes.Transparent
+            Dim activeFg = TryCast(FindResource("TextPrimaryBrush"), System.Windows.Media.Brush)
+            Dim idleFg = TryCast(FindResource("TextSecondaryBrush"), System.Windows.Media.Brush)
 
             For Each pair In {Tuple.Create(BtnCatSettings, PageCatSettings),
                               Tuple.Create(BtnCatMods, PageCatMods),
@@ -1300,14 +1296,10 @@ Namespace Lodestone.UI
                 g.Visibility = If(Object.ReferenceEquals(g, pane), Visibility.Visible, Visibility.Collapsed)
             Next
 
-            Dim activeBg As New System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Color.FromRgb(&H2F, &H35, &H3D))
-            Dim clear As New System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Colors.Transparent)
-            Dim activeFg As New System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Color.FromRgb(&HF0, &HF2, &HF4))
-            Dim idleFg As New System.Windows.Media.SolidColorBrush(
-                System.Windows.Media.Color.FromRgb(&H8A, &H90, &H99))
+            Dim activeBg = TryCast(FindResource("AccentPaleBrush"), System.Windows.Media.Brush)
+            Dim clear = System.Windows.Media.Brushes.Transparent
+            Dim activeFg = TryCast(FindResource("TextPrimaryBrush"), System.Windows.Media.Brush)
+            Dim idleFg = TryCast(FindResource("TextSecondaryBrush"), System.Windows.Media.Brush)
 
             For Each pair In {Tuple.Create(BtnSetCatLaunch, CType(PageSetCatLaunch, FrameworkElement)),
                               Tuple.Create(BtnSetCatDir, CType(PageSetCatDir, FrameworkElement)),

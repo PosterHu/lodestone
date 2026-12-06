@@ -402,7 +402,7 @@
         </Border>
 
         <!-- ============ left: instance list ============ -->
-        <Border Grid.Column="1" Background="#16181B" BorderBrush="#262A30" BorderThickness="0,0,1,0">
+        <Border Grid.Column="1" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,1,0">
             <Grid Margin="16,18,16,14">
                 <Grid.RowDefinitions>
                     <RowDefinition Height="Auto" />
@@ -412,9 +412,9 @@
                 </Grid.RowDefinitions>
 
                 <StackPanel Grid.Row="0">
-                    <TextBlock Text="LODESTONE" Foreground="#E6E8EB" FontSize="17"
+                    <TextBlock Text="LODESTONE" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="17"
                                FontWeight="SemiBold" />
-                    <TextBlock x:Name="TxtCount" Text="正在扫描…" Foreground="#6E757E"
+                    <TextBlock x:Name="TxtCount" Text="正在扫描…" Foreground="{DynamicResource TextSecondaryBrush}"
                                FontSize="11" Margin="0,4,0,0" />
                 </StackPanel>
 
@@ -457,7 +457,7 @@
                                     <Setter Property="Template">
                                         <Setter.Value>
                                             <ControlTemplate TargetType="GroupItem">
-                                                <Expander IsExpanded="True" Foreground="#8A9099"
+                                                <Expander IsExpanded="True" Foreground="{DynamicResource TextSecondaryBrush}"
                                                           Margin="0,2,0,4">
                                                     <Expander.Header>
                                                         <StackPanel Orientation="Horizontal"
@@ -465,10 +465,10 @@
                                                             <TextBlock Text="{Binding Name}"
                                                                        FontSize="11"
                                                                        FontWeight="SemiBold"
-                                                                       Foreground="#9AA0A8" />
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
                                                             <TextBlock
                                                                 Text="{Binding ItemCount, StringFormat=({0})}"
-                                                                FontSize="11" Foreground="#5F666F"
+                                                                FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
                                                                 Margin="6,0,0,0" />
                                                         </StackPanel>
                                                     </Expander.Header>
@@ -487,7 +487,7 @@
                 </ListBox>
 
                 <TextBlock x:Name="TxtEmpty" Grid.Row="2" Text="尚未安装任何版本。&#10;请在右侧“下载”页安装。"
-                           Foreground="#5F666F" FontSize="12" TextWrapping="Wrap"
+                           Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap"
                            VerticalAlignment="Top" Margin="4,8,0,0" Visibility="Collapsed" />
             </Grid>
         </Border>
@@ -503,9 +503,9 @@
             <!-- header -->
             <StackPanel Grid.Row="0">
                 <TextBlock x:Name="TxtInstanceTitle" Text="未选择版本"
-                           Foreground="#F0F2F4" FontSize="17" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimaryBrush}" FontSize="17" FontWeight="SemiBold"
                            TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="TxtInstanceSub" Text="" Foreground="#6E757E"
+                <TextBlock x:Name="TxtInstanceSub" Text="" Foreground="{DynamicResource TextSecondaryBrush}"
                            FontSize="11" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
             </StackPanel>
 
@@ -517,7 +517,7 @@
                 </Grid.RowDefinitions>
                 <ProgressBar x:Name="LaunchProgress" Style="{StaticResource ThinProgress}"
                              Minimum="0" Maximum="100" Value="0" />
-                <TextBlock x:Name="TxtStatus" Grid.Row="1" Text="就绪" Foreground="#8A9099"
+                <TextBlock x:Name="TxtStatus" Grid.Row="1" Text="就绪" Foreground="{DynamicResource TextSecondaryBrush}"
                            FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap" />
             </Grid>
 
@@ -694,7 +694,7 @@
                     <StackPanel Grid.Row="0" Orientation="Horizontal">
                         <Button x:Name="BtnBackToLaunch" Content="←  返回"
                                 Style="{StaticResource FlatButton}" Padding="10,5" FontSize="12" />
-                        <TextBlock x:Name="TxtModHeader" Text="版本设置" Foreground="#F0F2F4"
+                        <TextBlock x:Name="TxtModHeader" Text="版本设置" Foreground="{DynamicResource TextPrimaryBrush}"
                                    FontSize="15" FontWeight="SemiBold" VerticalAlignment="Center"
                                    Margin="12,0,0,0" TextTrimming="CharacterEllipsis" />
                     </StackPanel>
@@ -728,19 +728,19 @@
                                     <RowDefinition Height="Auto" />
                                     <RowDefinition Height="*" />
                                 </Grid.RowDefinitions>
-                                <TextBlock Grid.Row="0" Text="启动设置" Foreground="#F0F2F4"
+                                <TextBlock Grid.Row="0" Text="启动设置" Foreground="{DynamicResource TextPrimaryBrush}"
                                            FontSize="13" FontWeight="SemiBold" />
 
                                 <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto"
                                               Margin="0,10,0,0">
                                     <StackPanel>
-                                        <Border Background="#16181B" CornerRadius="8"
-                                                BorderBrush="#262A30" BorderThickness="1"
+                                        <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="8"
+                                                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
                                                 Padding="14,12">
                                             <StackPanel>
                                                 <TextBlock x:Name="TxtInstanceSettingsHint"
                                                            Text="本实例设置（留空则用全局设置）"
-                                                           Foreground="#8A9099" FontSize="11" />
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" />
                                                 <Grid Margin="0,10,0,0">
                                                     <Grid.ColumnDefinitions>
                                                         <ColumnDefinition Width="Auto" />
@@ -769,7 +769,7 @@
                                                             Style="{StaticResource PrimaryButton}"
                                                             Padding="18,7" FontSize="12" />
                                                     <TextBlock x:Name="TxtInstSettingsStatus" Text=""
-                                                               Foreground="#8A9099" FontSize="11"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"
                                                                VerticalAlignment="Center"
                                                                Margin="12,0,0,0"
                                                                TextTrimming="CharacterEllipsis" />
@@ -778,7 +778,7 @@
                                         </Border>
 
                                         <TextBlock Text="清空输入框即回到继承全局设置；填写数值后只对这一个实例生效。"
-                                                   Foreground="#5F666F" FontSize="11"
+                                                   Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
                                                    Margin="2,10,0,0" TextWrapping="Wrap" />
                                     </StackPanel>
                                 </ScrollViewer>
@@ -798,7 +798,7 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="模组管理" Foreground="#F0F2F4"
+                                    <TextBlock Grid.Column="0" Text="模组管理" Foreground="{DynamicResource TextPrimaryBrush}"
                                                FontSize="13" FontWeight="SemiBold"
                                                VerticalAlignment="Center" />
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="14,0,0,0">
@@ -810,7 +810,7 @@
                                                 Padding="10,5" FontSize="12" Margin="8,0,0,0" />
                                     </StackPanel>
                                     <TextBlock x:Name="TxtModSummary" Grid.Column="2" Text=""
-                                               Foreground="#6E757E" FontSize="11"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"
                                                VerticalAlignment="Center" Margin="12,0,0,0"
                                                TextTrimming="CharacterEllipsis" />
                                 </Grid>
@@ -818,8 +818,8 @@
                                 <!-- Disabled mods sort with the enabled ones so a row
                                      does not jump position when it is toggled; StateText
                                      carries the distinction instead. -->
-                                <Border Grid.Row="1" Background="#16181B" CornerRadius="8"
-                                        BorderBrush="#262A30" BorderThickness="1" Padding="6,6"
+                                <Border Grid.Row="1" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="8"
+                                        BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="6,6"
                                         Margin="0,10,0,0">
                                     <ListBox x:Name="LocalModList" Style="{StaticResource DarkListBox}"
                                              ItemContainerStyle="{StaticResource DarkListItem}">
@@ -831,16 +831,16 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0">
-                                                        <TextBlock Text="{Binding DisplayName}" Foreground="#E6E8EB"
+                                                        <TextBlock Text="{Binding DisplayName}" Foreground="{DynamicResource TextPrimaryBrush}"
                                                                    FontSize="12" TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Text="{Binding FileName}" Foreground="#5F666F"
+                                                        <TextBlock Text="{Binding FileName}" Foreground="{DynamicResource TextMutedBrush}"
                                                                    FontSize="10" Margin="0,2,0,0"
                                                                    TextTrimming="CharacterEllipsis" />
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding StateText}" Foreground="#8A9099"
+                                                        <TextBlock Text="{Binding StateText}" Foreground="{DynamicResource TextSecondaryBrush}"
                                                                    FontSize="10" HorizontalAlignment="Right" />
-                                                        <TextBlock Text="{Binding SizeText}" Foreground="#4E545B"
+                                                        <TextBlock Text="{Binding SizeText}" Foreground="{DynamicResource TextMutedBrush}"
                                                                    FontSize="10" HorizontalAlignment="Right"
                                                                    Margin="0,2,0,0" />
                                                     </StackPanel>
@@ -852,7 +852,7 @@
 
                                 <TextBlock x:Name="TxtLocalModEmpty" Grid.Row="1"
                                            Text="这个版本的 mods 目录是空的。"
-                                           Foreground="#5F666F" FontSize="11" Margin="8,14,0,0"
+                                           Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="8,14,0,0"
                                            VerticalAlignment="Top" Visibility="Collapsed" />
 
                                 <Grid Grid.Row="2" Margin="0,10,0,0">
@@ -874,7 +874,7 @@
                                                 Margin="8,0,0,0" IsEnabled="False" />
                                     </StackPanel>
                                     <TextBlock x:Name="TxtLocalModStatus" Grid.Column="1" Text=""
-                                               Foreground="#8A9099" FontSize="11"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"
                                                VerticalAlignment="Center"
                                                Margin="12,0,0,0"
                                                TextTrimming="CharacterEllipsis" />
@@ -895,7 +895,7 @@
                                         <ColumnDefinition Width="Auto" />
                                         <ColumnDefinition Width="*" />
                                     </Grid.ColumnDefinitions>
-                                    <TextBlock Grid.Column="0" Text="存档管理" Foreground="#F0F2F4"
+                                    <TextBlock Grid.Column="0" Text="存档管理" Foreground="{DynamicResource TextPrimaryBrush}"
                                                FontSize="13" FontWeight="SemiBold"
                                                VerticalAlignment="Center" />
                                     <StackPanel Grid.Column="1" Orientation="Horizontal" Margin="14,0,0,0">
@@ -907,13 +907,13 @@
                                                 Padding="10,5" FontSize="12" Margin="8,0,0,0" />
                                     </StackPanel>
                                     <TextBlock x:Name="TxtSavesSummary" Grid.Column="2" Text=""
-                                               Foreground="#6E757E" FontSize="11"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11"
                                                VerticalAlignment="Center" Margin="12,0,0,0"
                                                TextTrimming="CharacterEllipsis" />
                                 </Grid>
 
-                                <Border Grid.Row="1" Background="#16181B" CornerRadius="8"
-                                        BorderBrush="#262A30" BorderThickness="1" Padding="6,6"
+                                <Border Grid.Row="1" Background="{DynamicResource CardBackgroundBrush}" CornerRadius="8"
+                                        BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1" Padding="6,6"
                                         Margin="0,10,0,0">
                                     <ListBox x:Name="SavesList" Style="{StaticResource DarkListBox}"
                                              ItemContainerStyle="{StaticResource DarkListItem}">
@@ -925,16 +925,16 @@
                                                         <ColumnDefinition Width="Auto" />
                                                     </Grid.ColumnDefinitions>
                                                     <StackPanel Grid.Column="0">
-                                                        <TextBlock Text="{Binding Name}" Foreground="#E6E8EB"
+                                                        <TextBlock Text="{Binding Name}" Foreground="{DynamicResource TextPrimaryBrush}"
                                                                    FontSize="12" TextTrimming="CharacterEllipsis" />
-                                                        <TextBlock Text="{Binding Path}" Foreground="#5F666F"
+                                                        <TextBlock Text="{Binding Path}" Foreground="{DynamicResource TextMutedBrush}"
                                                                    FontSize="10" Margin="0,2,0,0"
                                                                    TextTrimming="CharacterEllipsis" />
                                                     </StackPanel>
                                                     <StackPanel Grid.Column="1" VerticalAlignment="Center">
-                                                        <TextBlock Text="{Binding ModifiedText}" Foreground="#8A9099"
+                                                        <TextBlock Text="{Binding ModifiedText}" Foreground="{DynamicResource TextSecondaryBrush}"
                                                                    FontSize="10" HorizontalAlignment="Right" />
-                                                        <TextBlock Text="{Binding SizeText}" Foreground="#4E545B"
+                                                        <TextBlock Text="{Binding SizeText}" Foreground="{DynamicResource TextMutedBrush}"
                                                                    FontSize="10" HorizontalAlignment="Right"
                                                                    Margin="0,2,0,0" />
                                                     </StackPanel>
@@ -946,11 +946,11 @@
 
                                 <TextBlock x:Name="TxtSavesEmpty" Grid.Row="1"
                                            Text="这个版本还没有存档。"
-                                           Foreground="#5F666F" FontSize="11" Margin="8,14,0,0"
+                                           Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="8,14,0,0"
                                            VerticalAlignment="Top" Visibility="Collapsed" />
 
                                 <TextBlock x:Name="TxtSavesStatus" Grid.Row="2" Text=""
-                                           Foreground="#8A9099" FontSize="11" Margin="2,10,0,0"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="2,10,0,0"
                                            TextTrimming="CharacterEllipsis" />
                             </Grid>
 
@@ -958,7 +958,7 @@
                     </Grid>
 
                     <TextBlock x:Name="TxtVersionStatus" Grid.Row="2" Text=""
-                               Foreground="#8A9099" FontSize="11" Margin="2,8,0,0"
+                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="11" Margin="2,8,0,0"
                                TextTrimming="CharacterEllipsis" />
                 </Grid>
 
