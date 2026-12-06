@@ -58,7 +58,12 @@
   - 关于 → 设置页关于分栏
   - 崩溃日志分析 → 选日志文件后调用 `CrashAnalyzer.AnalyzeFile` 并弹 `CrashDialog`
 - 设置页：全部保留，新增主题切换。
-- 对话框：CrashDialog 仅换色（角色查找），逻辑未动；PromptDialog 未动。
+- 对话框：CrashDialog 仅换色（角色查找），逻辑未动；PromptDialog 改为圆角卡片
+  + 阴影 + 主题色（`SetResourceReference` 取 PclButton / PclPrimaryButton），
+  返回值语义未动。
+
+所有 UI 文件（XAML + 代码后置）已确认 **0 处硬编码颜色**：XAML 全走
+`DynamicResource`，代码后置用 `FindResource` / `SetResourceReference` 取主题色。
 
 ### 已知遗留项（非阻塞）
 
@@ -87,3 +92,6 @@
 - `23ebb5a` 首页三栏 / 版本搜索 / 大启动按钮
 - `3cd2ff5` 下载页 / 更多页 / 设置页外观 + 主题切换
 - `0adf038` CrashDialog 主题化 + 崩溃日志分析入口
+- `10b8264` 下载页版本下拉"已安装"徽标（UI 层包装，不动 Core）
+- `d13b5e6` 清理 MainWindow 残留硬编码颜色
+- `b7186fa` PromptDialog 主题化（圆角卡片 + 阴影）
