@@ -1371,6 +1371,26 @@
                                             </StackPanel>
                                         </Border>
 
+                                        <Border Background="#16181B" CornerRadius="8"
+                                                BorderBrush="#262A30" BorderThickness="1"
+                                                Padding="14,12" Margin="0,12,0,0">
+                                            <StackPanel>
+                                                <TextBlock Text="启动设置"
+                                                           Foreground="#8A9099" FontSize="11" />
+                                                <TextBlock Text="在每次启动前写入 options.txt。游戏退出时会重写这个文件，所以只能每次启动前重新应用。"
+                                                           Foreground="#5F666F" FontSize="11"
+                                                           Margin="0,3,0,0" TextWrapping="Wrap" />
+                                                <CheckBox x:Name="ChkForceChinese"
+                                                          Content="默认语言设为简体中文"
+                                                          Foreground="#B9BEC5" FontSize="12"
+                                                          Margin="0,12,0,0" IsChecked="True" />
+                                                <CheckBox x:Name="ChkAccessibilityOff"
+                                                          Content="关闭辅助功能（自动跳跃 / 复述 / 字幕 / 高对比度 / 视角摇晃 / 视场畸变）"
+                                                          Foreground="#B9BEC5" FontSize="12"
+                                                          Margin="0,8,0,0" IsChecked="True" />
+                                            </StackPanel>
+                                        </Border>
+
                                         <Button x:Name="BtnApply" Content="保存设置"
                                                 Style="{StaticResource PrimaryButton}"
                                                 Width="120" HorizontalAlignment="Left"

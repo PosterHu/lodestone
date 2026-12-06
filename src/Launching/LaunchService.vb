@@ -26,6 +26,9 @@ Namespace Launching
         ''' <summary>Why it failed, in a form a UI can show without extra work.</summary>
         Public Property FailureKind As LaunchFailure = LaunchFailure.None
 
+        ''' <summary>What GameOptions did, for the log; empty when not requested.</summary>
+        Public Property OptionsMessage As String = ""
+
         Public ReadOnly Property Failed As Boolean
             Get
                 Return Not Success
@@ -83,6 +86,12 @@ Namespace Launching
         ''' <summary>Analyse the exit when the game dies.</summary>
         Public Property WatchProcess As Boolean = True
 
+        ''' <summary>
+        ''' Language and accessibility values written into options.txt before the
+        ''' game starts. Nothing when the caller does not want them touched.
+        ''' </summary>
+        Public Property GamePreferences As GameOptionPreferences = Nothing
+
     End Class
 
     ''' <summary>
@@ -106,6 +115,7 @@ Namespace Launching
         Public Event Exited As EventHandler(Of GameExitEventArgs)
 
         Public Property Monitor As GameProcessMonitor = Nothing
+
 
         Public Sub New(layout As GameLayout,
                        Optional downloader As Downloader = Nothing,
@@ -308,6 +318,28 @@ Namespace Launching
                 result.Arguments = args
                 result.CommandLine = Convert.ToChar(34) & java.ExePath & Convert.ToChar(34) & " " & args
                 result.WorkDir = workDir
+
+                ' 6b. Game options -----------------------------------------
+                ' Minecraft rewrites options.txt on exit, so language and the
+                ' accessibility toggles have to be re-applied before every launch
+                ' rather than once at install time. A failure here is not fatal:
+                ' the game starts fine with its own defaults, and refusing to
+                ' launch over a settings file would be worse than ignoring it.
+                If options.GamePreferences IsNot Nothing Then
+                    Try
+                        Dim optionsPath = Launching.GameOptions.PathFor(workDir)
+                        Dim applied = New Launching.GameOptions().Apply(optionsPath, options.GamePreferences)
+                        result.OptionsMessage = applied.Message
+                        If Not applied.Success Then
+                            Emit(onProgress, 92, "启动设置未能写入：" & applied.Message)
+                        ElseIf applied.KeysWritten > 0 Then
+                            Emit(onProgress, 92, applied.Message)
+                        End If
+                    Catch ex As Exception
+                        result.OptionsMessage = "启动设置出错：" & ex.Message
+                        Emit(onProgress, 92, result.OptionsMessage)
+                    End Try
+                End If
 
                 If Not options.StartProcess Then
                     result.Success = True

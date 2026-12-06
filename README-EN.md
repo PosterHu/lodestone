@@ -1,0 +1,145 @@
+# Lodestone
+
+A Minecraft launcher for Windows, written in VB.NET on .NET Framework 4.8.
+
+Lodestone resolves version manifests, installs vanilla and modded versions,
+manages mods and modpacks, launches the game, and analyses crashes when it
+fails. It ships as a single `Lodestone.exe` — the core library rides inside
+the executable as an embedded resource.
+
+## What it does
+
+**Installing**
+
+- Vanilla versions from the official manifest, with mirror fallback
+  (Mojang → BMCLAPI and friends), resumable downloads and SHA-1 verification.
+- Forge and NeoForge by downloading the real installer jar and running it.
+- Fabric and Quilt by fetching the loader profile and writing the version JSON.
+- OptiFine, both paths: modern versions run the real installer headless,
+  legacy versions get a hand-written TweakClass overlay.
+- LiteLoader as a JSON overlay.
+- Java runtimes on demand from Adoptium (Temurin), verified by SHA-256 and
+  unpacked under `<gameRoot>\runtime`, with Chinese mirrors for the archives.
+
+**Mods and modpacks**
+
+- Modrinth search, version listing filtered by loader and game version, and
+  installation with the dependency chain resolved.
+- Modpack import from Modrinth `.mrpack`, CurseForge and MultiMC/Prism formats.
+- Modpack export to `.mrpack`: mods Modrinth can identify are stored as CDN
+  links plus SHA-1 (a 12-mod pack comes out at a few hundred kilobytes), and
+  anything unrecognised is bundled into `overrides/` so it still installs.
+  `config`, `resourcepacks`, `shaderpacks` and friends travel along;
+  saves are opt-in. The result reads back through this launcher's own importer.
+- Local mod management: list, enable/disable, delete, update check.
+
+**Accounts**
+
+- Microsoft sign-in (device code → Xbox Live → XSTS → profile).
+- Offline accounts with generated UUIDs.
+- Authlib-injector external login for skin stations.
+
+Account tokens are stored with DPAPI, so they are per-Windows-user and
+encrypted at rest.
+
+**Launching and diagnosis**
+
+- Command line builder covering both the legacy `minecraftArguments` and the
+  modern rule-gated `arguments`, with natives extraction and placeholder
+  resolution.
+- Process monitor capturing stdout/stderr, exit code and `crash-reports/`,
+  feeding a tiered crash analyser that names the likely cause.
+
+**Game options**
+
+Language and the accessibility aids are written into the game's options.txt` before every launch. Minecraft rewrites that file when it exits, so a launcher that set them once would see them reverted on the next run. The defaults are Simplified Chinese with the aids off; both are switchable on the settings page.
+
+**Interface**
+
+A WPF window: launch, download, more and settings pages, plus a version
+settings page with per-instance overrides for memory and window size, a mod
+manager and a saves browser.
+
+## Building
+
+The project builds with plain MSBuild — no Visual Studio IDE and no `.sln` are
+required.
+
+Prerequisites:
+
+| Purpose | What you need |
+|---|---|
+| MSBuild | Visual Studio Build Tools, or the in-box `MSBuild.exe` from .NET Framework 4.8 |
+| VB compiler | Roslyn (`vbc.exe`) if you want `NameOf` and newer syntax; the in-box VB 11 compiler is too old |
+| Reference assemblies | .NET Framework 4.8 targeting pack, or the NuGet package `Microsoft.NETFramework.ReferenceAssemblies.net48` unpacked anywhere |
+
+```powershell
+$env:FrameworkPathOverride = "<v4.8 reference assemblies>"
+$mb = "<MSBuild.exe>"
+
+# Core first: the launcher embeds Core.dll and cannot build without it.
+& $mb Lodestone.Core.vbproj     /p:Configuration=Release /v:m /nologo
+& $mb Lodestone.Launcher.vbproj /p:Configuration=Release /v:m /nologo
+```
+
+If your MSBuild resolves the old in-box VB compiler, point it at Roslyn:
+
+```powershell
+& $mb Lodestone.Core.vbproj /p:Configuration=Release `
+  /p:VbcToolPath="<dir containing vbc.exe>" /p:VbcToolExe=vbc.exe
+```
+
+The output is `bin\Release\Lodestone.exe` — one file, no loose dependencies.
+
+## Tests
+
+Each test is a self-checking console program that prints
+`=== RESULT: N passed, M failed ===` and exits non-zero on failure.
+
+| Suite | Covers | Network |
+|---|---|---|
+| `SmokeTest` | core units: settings, tasks, downloads, crash rules, accounts, Java | no |
+| `VerifyExtra` | modpack formats, instance scan/rename, per-instance settings, process monitor | no |
+| `VerifyLaunch` | command line building for modern and legacy versions | no |
+| `VerifyAccounts` | DPAPI account store round-trip | no |
+| `VerifyMods` | Modrinth search, listing, install, dependency chain | yes |
+| `VerifyReal` | full vanilla install and a real resolved command line | yes |
+| `VerifyLoader` | Fabric install, Quilt/Forge listing | yes |
+| `VerifyForge` | real Forge installer, end to end | yes |
+| `VerifyNeoForge` | real NeoForge installer, end to end | yes |
+| `VerifyOptiFine` | vanilla install then real OptiFine installer, end to end | yes |
+| `ProbeJavaAll` | provisioning and selection for Java 8/17/21/25 | yes |
+
+Run them from `tests\bin\Release` after building the corresponding project.
+The network suites download hundreds of megabytes on a cold cache.
+
+## Layout
+
+```
+src/Core/          service locator, JSON reader/writer
+src/Settings/      flat config keys with per-instance layering
+src/Tasks/         weighted progress sequences
+src/Downloads/     multi-source download engine, HTTP helpers
+src/Accounts/      Microsoft, offline and authlib providers, DPAPI store
+src/Versioning/    version JSON, manifests, resolver, layout
+src/Installer/     vanilla plus each loader
+src/Launching/     Java discovery/provisioning, command line, process monitor
+src/Mods/          Modrinth client, mod installer, local mod service
+src/Modpacks/      modpack reader and installer
+src/Crash/         tiered crash analysis
+src/UI/            the WPF window and dialogs
+```
+
+## Notes
+
+- `local-secrets/` holds an optional compile-time Microsoft application id for
+  personal builds. It is git-ignored; without it the public variant builds and
+  asks for an id at runtime. See `local-secrets/README.txt`.
+- `local-libs/` is a drop-in directory for manually supplied jars when every
+  reachable Maven mirror is missing an artifact. See `local-libs/README.txt`.
+- Attribution for the projects whose behaviour informed this one is in
+  `ACKNOWLEDGEMENTS.md`; it must stay with any redistribution.
+
+## Licence
+
+See `LICENSE`.

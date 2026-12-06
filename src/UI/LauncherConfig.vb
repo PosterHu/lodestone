@@ -28,6 +28,12 @@ Namespace Lodestone.UI
         ''' </summary>
         Public Property ClientId As String = ""
 
+        ''' <summary>Force the game language to Simplified Chinese on every launch.</summary>
+        Public Property ForceChineseLanguage As Boolean = True
+
+        ''' <summary>Turn the game accessibility aids off on every launch.</summary>
+        Public Property AccessibilityOff As Boolean = True
+
         Public Shared ReadOnly Property ConfigDir As String
             Get
                 Return Path.Combine(
@@ -66,6 +72,10 @@ Namespace Lodestone.UI
                 cfg.WindowHeight = ReadInt(node, "windowHeight", cfg.WindowHeight)
                 cfg.LastVersionId = JsonAccess.StrPath(node, "lastVersionId")
                 cfg.CloseConsoleOnLaunch = JsonAccess.BoolPath(node, "closeConsoleOnLaunch")
+                ' Absent keys keep the defaults, which are both True: a config
+                ' written before these existed must not silently opt out.
+                cfg.ForceChineseLanguage = ReadBool(node, "forceChineseLanguage", cfg.ForceChineseLanguage)
+                cfg.AccessibilityOff = ReadBool(node, "accessibilityOff", cfg.AccessibilityOff)
 
                 ' Only a saved value overrides the environment route. Reading an
                 ' absent or empty key must not blank out an id the env provided.
@@ -86,6 +96,17 @@ Namespace Lodestone.UI
             Return CInt(n)
         End Function
 
+        ''' <summary>
+        ''' Boolean with a fallback. JsonAccess.BoolPath has no default parameter,
+        ''' and an absent key reading as False would silently opt every existing
+        ''' config out of a setting that defaults to on.
+        ''' </summary>
+        Private Shared Function ReadBool(node As Dictionary(Of String, Object), key As String, fallback As Boolean) As Boolean
+            Dim found = JsonAccess.Path(node, key)
+            If found Is Nothing Then Return fallback
+            Return JsonAccess.Bool(found)
+        End Function
+
         Public Sub Save()
             Try
                 If Not Directory.Exists(ConfigDir) Then Directory.CreateDirectory(ConfigDir)
@@ -97,6 +118,8 @@ Namespace Lodestone.UI
                 node("windowHeight") = WindowHeight
                 node("lastVersionId") = If(LastVersionId, "")
                 node("closeConsoleOnLaunch") = CloseConsoleOnLaunch
+                node("forceChineseLanguage") = ForceChineseLanguage
+                node("accessibilityOff") = AccessibilityOff
                 ' Always written, including empty: clearing the box has to persist,
                 ' otherwise deleting a bad id silently keeps it. Load() ignores an
                 ' empty value, so the environment route still applies.

@@ -62,6 +62,7 @@
     <Compile Include="src\Launching\JavaProvisioner.vb" />
     <Compile Include="src\Launching\VersionBootstrap.vb" />
     <Compile Include="src\Launching\LaunchService.vb" />
+    <Compile Include="src\Launching\GameOptions.vb" />
     <Compile Include="src\Crash\CrashAnalyzer.vb" />
     <Compile Include="src\Installer\NativesExtractor.vb" />
     <Compile Include="src\Installer\VanillaInstaller.vb" />

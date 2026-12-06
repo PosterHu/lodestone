@@ -171,6 +171,8 @@ Namespace Lodestone.UI
             TxtMemory.Text = _config.MaxMemoryMb.ToString()
             TxtWidth.Text = _config.WindowWidth.ToString()
             TxtHeight.Text = _config.WindowHeight.ToString()
+            ChkForceChinese.IsChecked = _config.ForceChineseLanguage
+            ChkAccessibilityOff.IsChecked = _config.AccessibilityOff
 
             ' A saved id wins over whatever the environment supplied, because the
             ' user typed it in this window on purpose. An empty saved value leaves
@@ -707,6 +709,18 @@ Namespace Lodestone.UI
             opts.StartProcess = True
             opts.WatchProcess = True
 
+            ' Language and accessibility are re-applied before every launch
+            ' because Minecraft rewrites options.txt when it exits.
+            Dim wantsChinese = _config.ForceChineseLanguage
+            Dim wantsA11yOff = _config.AccessibilityOff
+            If wantsChinese OrElse wantsA11yOff Then
+                opts.GamePreferences = New GameOptionPreferences With {
+                    .Language = If(wantsChinese, "zh_cn", ""),
+                    .ForceLanguage = wantsChinese,
+                    .AccessibilityOff = wantsA11yOff
+                }
+            End If
+
             ' Prefer the session the account page established. Falling back to
             ' offline keeps the launcher usable without ever touching that page,
             ' which is what a first run looks like.
@@ -1187,6 +1201,16 @@ Namespace Lodestone.UI
             _config.MaxMemoryMb = ParseIntOr(TxtMemory.Text, _config.MaxMemoryMb, 256)
             _config.WindowWidth = ParseIntOr(TxtWidth.Text, _config.WindowWidth, 200)
             _config.WindowHeight = ParseIntOr(TxtHeight.Text, _config.WindowHeight, 200)
+
+            ' These live on 设置 rather than per instance: the game has one
+            ' options.txt per game directory, and a language is not a
+            ' per-version choice.
+            If ChkForceChinese IsNot Nothing Then
+                _config.ForceChineseLanguage = ChkForceChinese.IsChecked = True
+            End If
+            If ChkAccessibilityOff IsNot Nothing Then
+                _config.AccessibilityOff = ChkAccessibilityOff.IsChecked = True
+            End If
         End Sub
 
         Private Shared Function ParseIntOr(text As String, fallback As Integer, minimum As Integer) As Integer

@@ -1,141 +1,135 @@
 # Lodestone
 
-A Minecraft launcher for Windows, written in VB.NET on .NET Framework 4.8.
+一个用 VB.NET 编写的 Windows Minecraft 启动器，基于 .NET Framework 4.8。
 
-Lodestone resolves version manifests, installs vanilla and modded versions,
-manages mods and modpacks, launches the game, and analyses crashes when it
-fails. It ships as a single `Lodestone.exe` — the core library rides inside
-the executable as an embedded resource.
+Lodestone 可以解析版本清单、安装原版与带加载器的版本、管理 Mod 与整合包、启动游戏，
+并在游戏崩溃时分析原因。它打包为单个 `Lodestone.exe` —— 核心库作为嵌入资源一起打包，
+分发时不需要额外的 DLL。
 
-## What it does
+> English version: [README-EN.md](README-EN.md)
 
-**Installing**
+## 功能
 
-- Vanilla versions from the official manifest, with mirror fallback
-  (Mojang → BMCLAPI and friends), resumable downloads and SHA-1 verification.
-- Forge and NeoForge by downloading the real installer jar and running it.
-- Fabric and Quilt by fetching the loader profile and writing the version JSON.
-- OptiFine, both paths: modern versions run the real installer headless,
-  legacy versions get a hand-written TweakClass overlay.
-- LiteLoader as a JSON overlay.
-- Java runtimes on demand from Adoptium (Temurin), verified by SHA-256 and
-  unpacked under `<gameRoot>\runtime`, with Chinese mirrors for the archives.
+### 安装
 
-**Mods and modpacks**
+- **原版**：从官方清单安装，支持镜像回退（Mojang → BMCLAPI 等）、断点续传与 SHA-1 校验。
+- **Forge / NeoForge**：下载官方安装器并真实执行。
+- **Fabric / Quilt**：拉取加载器 profile 并写入版本 JSON。
+- **OptiFine**：现代版本无头运行真实安装器，旧版本写入 TweakClass 覆盖层。两条路径都已实测。
+- **LiteLoader**：作为 JSON 覆盖层安装。
+- **Java 自动获取**：从 Adoptium（Temurin）按需下载，SHA-256 校验后解压到
+  `<游戏目录>\runtime`，国内走清华 / 华为镜像。
 
-- Modrinth search, version listing filtered by loader and game version, and
-  installation with the dependency chain resolved.
-- Modpack import from Modrinth `.mrpack`, CurseForge and MultiMC/Prism formats.
-- Modpack export to `.mrpack`: mods Modrinth can identify are stored as CDN
-  links plus SHA-1 (a 12-mod pack comes out at a few hundred kilobytes), and
-  anything unrecognised is bundled into `overrides/` so it still installs.
-  `config`, `resourcepacks`, `shaderpacks` and friends travel along;
-  saves are opt-in. The result reads back through this launcher's own importer.
-- Local mod management: list, enable/disable, delete, update check.
+### Mod 与整合包
 
-**Accounts**
+- **Modrinth 搜索**、按加载器与游戏版本过滤版本列表、安装时自动补齐依赖链。
+- **整合包导入**：支持 Modrinth `.mrpack`、CurseForge、MultiMC / Prism 三种格式。
+- **整合包导出**（`.mrpack`）：
+  - Modrinth 能识别的 mod 只记录 CDN 地址与 SHA-1，一个装了 1.3 MB mod 的包只有 632 字节；
+  - 识别不了的 mod 自动连同文件一起打包，不会静默丢失；
+  - `config`、`resourcepacks`、`shaderpacks` 等目录随包带走，存档默认不收（可开启）；
+  - 生成的包能被本启动器的导入器原样读回。
+- **本地 Mod 管理**：列出、启用 / 禁用、删除、检查更新。
 
-- Microsoft sign-in (device code → Xbox Live → XSTS → profile).
-- Offline accounts with generated UUIDs.
-- Authlib-injector external login for skin stations.
+### 账号
 
-Account tokens are stored with DPAPI, so they are per-Windows-user and
-encrypted at rest.
+- **微软正版登录**：设备码 → Xbox Live → XSTS → 档案。
+- **离线登录**：自动生成 UUID。
+- **外置登录**：通过 authlib-injector 接入皮肤站。
 
-**Launching and diagnosis**
+账号令牌用 DPAPI 加密，按 Windows 用户隔离。
 
-- Command line builder covering both the legacy `minecraftArguments` and the
-  modern rule-gated `arguments`, with natives extraction and placeholder
-  resolution.
-- Process monitor capturing stdout/stderr, exit code and `crash-reports/`,
-  feeding a tiered crash analyser that names the likely cause.
+### 启动与诊断
 
-**Interface**
+- **命令行构建**：同时支持旧式 `minecraftArguments` 与新式带规则的 `arguments`，
+  解压 natives、替换占位符、剔除离线账号下无值的参数。
+- **启动设置**：每次启动前把语言与辅助功能开关写入 `options.txt`
+  （游戏退出时会重写该文件，所以必须每次重新应用）。默认简体中文、关闭辅助功能，
+  两项都可在设置页关闭。
+- **进程监控**：捕获 stdout / stderr、退出码与 `crash-reports/`，交给三级崩溃分析器判因。
 
-A WPF window: launch, download, more and settings pages, plus a version
-settings page with per-instance overrides for memory and window size, a mod
-manager and a saves browser.
+### 界面
 
-## Building
+WPF 窗口：启动、下载、更多、设置四个主页面，外加版本设置（每实例内存 / 窗口覆盖、
+Mod 管理、存档浏览）、账号管理、Mod 搜索安装、整合包导入导出、加载器查询安装。
 
-The project builds with plain MSBuild — no Visual Studio IDE and no `.sln` are
-required.
+## 编译
 
-Prerequisites:
+工程直接用 MSBuild 编译，不需要 Visual Studio IDE，也没有 `.sln`。
 
-| Purpose | What you need |
+| 用途 | 需要什么 |
 |---|---|
-| MSBuild | Visual Studio Build Tools, or the in-box `MSBuild.exe` from .NET Framework 4.8 |
-| VB compiler | Roslyn (`vbc.exe`) if you want `NameOf` and newer syntax; the in-box VB 11 compiler is too old |
-| Reference assemblies | .NET Framework 4.8 targeting pack, or the NuGet package `Microsoft.NETFramework.ReferenceAssemblies.net48` unpacked anywhere |
+| MSBuild | Visual Studio Build Tools，或 .NET Framework 4.8 自带的 `MSBuild.exe` |
+| VB 编译器 | Roslyn（`vbc.exe`）——若要使用 `NameOf` 等新语法；系统自带的 VB 11 太旧 |
+| 引用程序集 | .NET Framework 4.8 targeting pack，或 NuGet 包 `Microsoft.NETFramework.ReferenceAssemblies.net48` 解压到任意目录 |
 
 ```powershell
-$env:FrameworkPathOverride = "<v4.8 reference assemblies>"
+$env:FrameworkPathOverride = "<v4.8 引用程序集目录>"
 $mb = "<MSBuild.exe>"
 
-# Core first: the launcher embeds Core.dll and cannot build without it.
+# 必须先编译 Core：Launcher 会把 Core.dll 嵌进 exe。
 & $mb Lodestone.Core.vbproj     /p:Configuration=Release /v:m /nologo
 & $mb Lodestone.Launcher.vbproj /p:Configuration=Release /v:m /nologo
 ```
 
-If your MSBuild resolves the old in-box VB compiler, point it at Roslyn:
+如果 MSBuild 找到的是系统自带的旧 VB 编译器，需要指向 Roslyn：
 
 ```powershell
 & $mb Lodestone.Core.vbproj /p:Configuration=Release `
-  /p:VbcToolPath="<dir containing vbc.exe>" /p:VbcToolExe=vbc.exe
+  /p:VbcToolPath="<含 vbc.exe 的目录>" /p:VbcToolExe=vbc.exe
 ```
 
-The output is `bin\Release\Lodestone.exe` — one file, no loose dependencies.
+产物是 `bin\Release\Lodestone.exe`，单文件，无额外依赖。
 
-## Tests
+## 测试
 
-Each test is a self-checking console program that prints
-`=== RESULT: N passed, M failed ===` and exits non-zero on failure.
+每个测试都是自检式控制台程序，打印 `=== RESULT: N passed, M failed ===`，
+失败时返回非零退出码。
 
-| Suite | Covers | Network |
+| 套件 | 覆盖内容 | 联网 |
 |---|---|---|
-| `SmokeTest` | core units: settings, tasks, downloads, crash rules, accounts, Java | no |
-| `VerifyExtra` | modpack formats, instance scan/rename, per-instance settings, process monitor | no |
-| `VerifyLaunch` | command line building for modern and legacy versions | no |
-| `VerifyAccounts` | DPAPI account store round-trip | no |
-| `VerifyMods` | Modrinth search, listing, install, dependency chain | yes |
-| `VerifyReal` | full vanilla install and a real resolved command line | yes |
-| `VerifyLoader` | Fabric install, Quilt/Forge listing | yes |
-| `VerifyForge` | real Forge installer, end to end | yes |
-| `VerifyNeoForge` | real NeoForge installer, end to end | yes |
-| `VerifyOptiFine` | vanilla install then real OptiFine installer, end to end | yes |
-| `ProbeJavaAll` | provisioning and selection for Java 8/17/21/25 | yes |
+| `SmokeTest` | 核心单元：设置、任务、下载、崩溃规则、账号、Java | 否 |
+| `VerifyExtra` | 整合包格式、实例扫描 / 重命名、每实例设置、进程监控 | 否 |
+| `VerifyLaunch` | 新旧两种版本的命令行构建 | 否 |
+| `VerifyAccounts` | DPAPI 账号存储往返 | 否 |
+| `VerifyOptions` | `options.txt` 语言与辅助功能写入 | 否 |
+| `VerifyExport` | 整合包导出两种模式与往返读取 | 否 |
+| `VerifyMods` | Modrinth 搜索、列表、安装、依赖链 | 是 |
+| `VerifyReal` | 完整原版安装与真实命令行 | 是 |
+| `VerifyLoader` | Fabric 安装、Quilt / Forge 列表 | 是 |
+| `VerifyForge` | 真实 Forge 安装器端到端 | 是 |
+| `VerifyNeoForge` | 真实 NeoForge 安装器端到端 | 是 |
+| `VerifyOptiFine` | 原版安装后接真实 OptiFine 安装器端到端 | 是 |
+| `ProbeJavaAll` | Java 8 / 17 / 21 / 25 的获取与选择 | 是 |
 
-Run them from `tests\bin\Release` after building the corresponding project.
-The network suites download hundreds of megabytes on a cold cache.
+在 `tests\bin\Release` 下运行对应的 exe。联网套件首次运行会下载几百 MB。
 
-## Layout
+## 目录结构
 
 ```
-src/Core/          service locator, JSON reader/writer
-src/Settings/      flat config keys with per-instance layering
-src/Tasks/         weighted progress sequences
-src/Downloads/     multi-source download engine, HTTP helpers
-src/Accounts/      Microsoft, offline and authlib providers, DPAPI store
-src/Versioning/    version JSON, manifests, resolver, layout
-src/Installer/     vanilla plus each loader
-src/Launching/     Java discovery/provisioning, command line, process monitor
-src/Mods/          Modrinth client, mod installer, local mod service
-src/Modpacks/      modpack reader and installer
-src/Crash/         tiered crash analysis
-src/UI/            the WPF window and dialogs
+src/Core/          服务定位器、JSON 读写
+src/Settings/      扁平配置键与每实例分层
+src/Tasks/         带权重的进度序列
+src/Downloads/     多源下载引擎、HTTP 辅助
+src/Accounts/      微软 / 离线 / 外置登录，DPAPI 存储
+src/Versioning/    版本 JSON、清单、解析器、目录布局
+src/Installer/     原版与各加载器
+src/Launching/     Java 发现与获取、命令行、进程监控、启动设置
+src/Mods/          Modrinth 客户端、Mod 安装器、本地 Mod 服务
+src/Modpacks/      整合包读取、安装与导出
+src/Crash/         三级崩溃分析
+src/UI/            WPF 窗口与对话框
 ```
 
-## Notes
+## 说明
 
-- `local-secrets/` holds an optional compile-time Microsoft application id for
-  personal builds. It is git-ignored; without it the public variant builds and
-  asks for an id at runtime. See `local-secrets/README.txt`.
-- `local-libs/` is a drop-in directory for manually supplied jars when every
-  reachable Maven mirror is missing an artifact. See `local-libs/README.txt`.
-- Attribution for the projects whose behaviour informed this one is in
-  `ACKNOWLEDGEMENTS.md`; it must stay with any redistribution.
+- `local-secrets/` 存放可选的编译期微软应用 ID，用于个人构建。该目录被 git 忽略；
+  没有它时编译公开版本，运行时再要求填写。见 `local-secrets/README.txt`。
+- `local-libs/` 是手工补件目录：当所有可达的 Maven 源都缺少某个依赖时，
+  把 jar 放进去，安装流程会优先使用。见 `local-libs/README.txt`。
+- 本项目的行为参考了其他启动器，版权归属声明见 `ACKNOWLEDGEMENTS.md`，
+  分发时必须保留。
 
-## Licence
+## 许可
 
-See `LICENSE`.
+见 `LICENSE`。
