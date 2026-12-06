@@ -5,18 +5,18 @@
 ## 当前项目位置
 
 ```
-C:\Lodestone          ← 主线（从 DSH 工作区搬出，原因见下）
+<repo>          ← 主线（从 DSH 工作区搬出，原因见下）
 ```
 
-**不要放回 `C:\Users\18236\Desktop\Deepseek Harness工作区\` 下编译**：那个工作区路径含中文
+**不要放回 `<工作区>\` 下编译**：那个工作区路径含中文
 （"工作区"），测试里 cmd.exe 生成的 .bat 会按 GBK 解析 UTF-8 字节，非 ASCII 路径全部失效
 （VerifyExtra 的 crash-capture 一组就挂在"系统找不到指定的路径"）。项目必须在纯 ASCII 路径下。
 
-另外：DSH 沙箱里编译器子进程以 Low 完整性级别运行，`C:\Lodestone` 已打上
+另外：DSH 沙箱里编译器子进程以 Low 完整性级别运行，`<repo>` 已打上
 `(OI)(CI) Low:NW` 强制完整性标签——移动/复制目录后需要重打：
 
 ```powershell
-icacls C:\Lodestone /setintegritylevel "(OI)(CI)L:NW"
+icacls <repo> /setintegritylevel "(OI)(CI)L:NW"
 ```
 
 缺这个标签时 vbc 报 BC2012（对 obj\Release\*.dll 拒绝访问），pwsh 自己却写得进，极易误判成杀软。
@@ -26,16 +26,16 @@ icacls C:\Lodestone /setintegritylevel "(OI)(CI)L:NW"
 | 用途 | 本机路径 | 来源 |
 |---|---|---|
 | MSBuild | `C:\Windows\Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe` | in-box 4.8，自带 WPF WinFX targets |
-| vbc（Roslyn 4.8） | `C:\Users\18236\Desktop\Deepseek Harness工作区\tools\roslyn\vbc.exe` | NuGet Roslyn toolset 解压；in-box vbc 是 VB11，不认 NameOf |
-| v4.8 引用程序集 | `C:\Users\18236\Desktop\Deepseek Harness工作区\tools\refasm48` | NuGet `Microsoft.NETFramework.ReferenceAssemblies.net48` 1.0.3 解压 |
+| vbc（Roslyn 4.8） | `<工作区>\tools\roslyn\vbc.exe` | NuGet Roslyn toolset 解压；in-box vbc 是 VB11，不认 NameOf |
+| v4.8 引用程序集 | `<工作区>\tools\refasm48` | NuGet `Microsoft.NETFramework.ReferenceAssemblies.net48` 1.0.3 解压 |
 
 构建命令（顺序不能反，Launcher 嵌入 Core.dll）：
 
 ```powershell
-$L = "C:\Lodestone"
-$env:FrameworkPathOverride = "C:\Users\18236\Desktop\Deepseek Harness工作区\tools\refasm48"
+$L = "<repo>"
+$env:FrameworkPathOverride = "<工作区>\tools\refasm48"
 $mb = "C:\Windows\Microsoft.NET\Framework64\v4.0.30319\MSBuild.exe"
-$vt = "/p:VbcToolPath=C:\Users\18236\Desktop\Deepseek Harness工作区\tools\roslyn"
+$vt = "/p:VbcToolPath=<工作区>\tools\roslyn"
 $ve = "/p:VbcToolExe=vbc.exe"
 & $mb "$L\Lodestone.Core.vbproj" /p:Configuration=Release /v:m /nologo $vt $ve
 & $mb "$L\Lodestone.Launcher.vbproj" /p:Configuration=Release /v:m /nologo $vt $ve
@@ -51,8 +51,8 @@ $ve = "/p:VbcToolExe=vbc.exe"
 ## Java 运行时（本机原本一个都没有）
 
 ```
-C:\Lodestone\runtime\java-17   Temurin 17.0.21.1 JRE（SHA256 已对 Adoptium 校验）
-C:\Lodestone\runtime\java-21   Temurin 21.0.13.1 JRE（同上）
+<repo>\runtime\java-17   Temurin 17.0.21.1 JRE（SHA256 已对 Adoptium 校验）
+<repo>\runtime\java-21   Temurin 21.0.13.1 JRE（同上）
 ```
 
 测试的 FindJavaHome/FindJava 硬编码了原机路径，本机已改为指向这两个目录。

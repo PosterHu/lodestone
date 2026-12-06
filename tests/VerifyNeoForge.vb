@@ -269,13 +269,39 @@ Module VerifyNeoForge
         End Try
     End Function
 
+    ''' <summary>
+    ''' Locate a JDK/JRE for NeoForge 1.21.x, which needs Java 21.
+    ''' Java 25 is deliberately not preferred: the installer and the game are
+    ''' both tuned for 21 here, so an exact 21 wins over a newer major.
+    ''' Order: JAVA_HOME, then &lt;repo&gt;\runtime\java-21, then any other
+    ''' provisioned runtime, then the standard Windows install locations.
+    ''' </summary>
     Private Function FindJavaHome() As String
-        Dim candidates As New List(Of String) From {
-            "C:\Lodestone\runtime\java-21",
-            "C:\Lodestone\runtime\java-17",
-            "C:\Program Files\Java",
-            "C:\Program Files\Eclipse Adoptium"
-        }
+        Dim candidates As New List(Of String)
+
+        Dim home = Environment.GetEnvironmentVariable("JAVA_HOME")
+        If Not String.IsNullOrEmpty(home) Then candidates.Add(home)
+
+        Dim repoRoot = Path.GetDirectoryName(Reflection.Assembly.GetExecutingAssembly().Location)
+        For i As Integer = 1 To 3
+            If String.IsNullOrEmpty(repoRoot) Then Exit For
+            repoRoot = Path.GetDirectoryName(repoRoot)
+        Next
+        If Not String.IsNullOrEmpty(repoRoot) Then
+            Dim runtimeDir = Path.Combine(repoRoot, "runtime")
+            ' Exact Java 21 first.
+            Dim preferred = Path.Combine(runtimeDir, "java-21")
+            If File.Exists(Path.Combine(preferred, "bin", "java.exe")) Then candidates.Add(preferred)
+            If Directory.Exists(runtimeDir) Then
+                For Each d In Directory.GetDirectories(runtimeDir)
+                    If File.Exists(Path.Combine(d, "bin", "java.exe")) Then candidates.Add(d)
+                Next
+            End If
+        End If
+
+        candidates.Add("C:\Program Files\Java")
+        candidates.Add("C:\Program Files\Eclipse Adoptium")
+
         For Each c In candidates
             If Not Directory.Exists(c) Then Continue For
             If File.Exists(Path.Combine(c, "bin", "java.exe")) Then Return c

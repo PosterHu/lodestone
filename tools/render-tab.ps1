@@ -1,6 +1,6 @@
 param(
-    [string]$Exe = "C:\Users\Administrator\mcwork\Lodestone\bin\Release\Lodestone.exe",
-    [string]$Out = "C:\Users\Administrator\.openclaw\workspace\lodestone-account.png",
+    [string]$Exe = (Join-Path $PSScriptRoot "..\bin\Release\Lodestone.exe"),
+    [string]$Out = (Join-Path $PSScriptRoot "..\_shots\lodestone-account.png"),
     [int]$TabIndex = 2,
     [int]$Width = 1080,
     [int]$Height = 700

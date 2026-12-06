@@ -192,12 +192,40 @@ Module VerifyForge
         End Try
     End Function
 
+    ''' <summary>
+    ''' Locate a usable JDK/JRE without hardcoding this machine's layout.
+    ''' Order: JAVA_HOME, then a provisioned runtime under the repo root
+    ''' (JavaProvisioner writes &lt;repo&gt;\runtime\java-NN), then the standard
+    ''' Windows install locations. The exe lives in tests\bin\Release, so the
+    ''' repo root is three levels up.
+    ''' </summary>
     Private Function FindJavaHome() As String
-        Dim candidates As New List(Of String) From {
-            "C:\Lodestone\runtime\java-17",
-            "C:\Program Files\Java",
-            "C:\Program Files\Eclipse Adoptium"
-        }
+        Dim candidates As New List(Of String)
+
+        Dim home = Environment.GetEnvironmentVariable("JAVA_HOME")
+        If Not String.IsNullOrEmpty(home) Then candidates.Add(home)
+
+        Dim repoRoot = Path.GetDirectoryName(Reflection.Assembly.GetExecutingAssembly().Location)
+        For i As Integer = 1 To 3
+            If String.IsNullOrEmpty(repoRoot) Then Exit For
+            repoRoot = Path.GetDirectoryName(repoRoot)
+        Next
+        If Not String.IsNullOrEmpty(repoRoot) Then
+            Dim runtimeDir = Path.Combine(repoRoot, "runtime")
+            If Directory.Exists(runtimeDir) Then
+                ' Newest major first: these suites need a modern runtime.
+                Dim dirs = Directory.GetDirectories(runtimeDir)
+                Array.Sort(dirs)
+                Array.Reverse(dirs)
+                For Each d In dirs
+                    If File.Exists(Path.Combine(d, "bin", "java.exe")) Then candidates.Add(d)
+                Next
+            End If
+        End If
+
+        candidates.Add("C:\Program Files\Java")
+        candidates.Add("C:\Program Files\Eclipse Adoptium")
+
         For Each c In candidates
             If Not Directory.Exists(c) Then Continue For
             If File.Exists(Path.Combine(c, "bin", "java.exe")) Then Return c

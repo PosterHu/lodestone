@@ -1,3 +1,8 @@
+> **Historical document.** This was the entry point when the project was a
+> bare class library. Lodestone now ships a WPF launcher, so everything
+> below about "no UI and no executable entry point" is obsolete.
+> See README.md for the current state.
+
 # Lodestone — Read This First
 
 You are receiving a VB.NET class library, not a working launcher.

@@ -1,5 +1,5 @@
 param(
-    [string]$Exe = "C:\Users\Administrator\mcwork\Lodestone\bin\Release\Lodestone.exe"
+    [string]$Exe = (Join-Path $PSScriptRoot "..\bin\Release\Lodestone.exe")
 )
 
 # Asserts LauncherConfig.ClientId round-trips through the real save/load path.
