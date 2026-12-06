@@ -42,7 +42,7 @@ Module ProbeJavaAll
     Sub Main(args As String())
         Console.OutputEncoding = Encoding.UTF8
         Dim root = If(args.Length > 0, args(0),
-                      Path.Combine(Path.GetTempPath(), "lodestone_javaall_" & Guid.NewGuid().ToString("N").Substring(0, 6)))
+                      Path.Combine(Path.GetDirectoryName(Reflection.Assembly.GetExecutingAssembly().Location), "javaall_" & Guid.NewGuid().ToString("N").Substring(0, 6)))
         Directory.CreateDirectory(root)
 
         Console.WriteLine("=== Java 8/17/21/25 provisioning verification ===")
