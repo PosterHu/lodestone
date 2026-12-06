@@ -1004,11 +1004,11 @@
 
                         <!-- download sub-tabs -->
                         <TabControl Grid.Row="0" x:Name="DownloadTabs" Margin="12,10,12,0"
-                                    Style="{StaticResource PclTabControl}">
+                                    Style="{StaticResource PclSideTabControl}">
                             <!-- 原版: installing a plain Mojang version. It lives here
                                  rather than on the launch page, which is now only
                                  the drawer and one launch button. -->
-                            <TabItem Header="原版">
+                            <TabItem Header="原版" Style="{StaticResource PclSideTabItem}">
                                 <StackPanel Background="{DynamicResource WindowBackgroundBrush}" Margin="14,14">
                                     <TextBlock Text="安装一个纯原版版本（不带任何加载器）。"
                                                Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
@@ -1044,6 +1044,65 @@
                                                 VerticalAlignment="Bottom"
                                                 Margin="10,0,0,0" Padding="14,9" FontSize="13" />
                                     </StackPanel>
+                                    <!-- PCL2-style version card grid. Each card shows
+                                         version, type badge and release date; installed
+                                         versions are greyed with an 已安装 badge. -->
+                                    <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto"
+                                                  Margin="0,14,0,0">
+                                        <ItemsControl x:Name="VersionCards">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <WrapPanel Orientation="Horizontal" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                            <ItemsControl.ItemTemplate>
+                                                <DataTemplate>
+                                                    <Border Width="190" MinHeight="86"
+                                                            Background="{DynamicResource CardBackgroundBrush}"
+                                                            BorderBrush="{DynamicResource CardBorderBrush}"
+                                                            BorderThickness="1" CornerRadius="8"
+                                                            Padding="10,8" Margin="0,0,8,8"
+                                                            Opacity="{Binding CardOpacity}">
+                                                        <Grid>
+                                                            <Grid.RowDefinitions>
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="Auto" />
+                                                                <RowDefinition Height="*" />
+                                                            </Grid.RowDefinitions>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="*" />
+                                                                <ColumnDefinition Width="Auto" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <TextBlock Text="{Binding Id}" FontSize="14"
+                                                                       FontWeight="SemiBold"
+                                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                            <Border Grid.Column="1" CornerRadius="3" Padding="5,1"
+                                                                    Background="{DynamicResource BadgeVanillaBrush}"
+                                                                    Margin="6,0,0,0" VerticalAlignment="Center">
+                                                                <TextBlock Text="{Binding VersionType}" FontSize="10"
+                                                                           Foreground="{DynamicResource BadgeVanillaTextBrush}" />
+                                                            </Border>
+                                                            <TextBlock Grid.Row="1" Text="{Binding ReleaseDate}"
+                                                                       FontSize="10" Margin="0,4,0,0"
+                                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                                            <StackPanel Grid.Row="2" Orientation="Horizontal"
+                                                                        VerticalAlignment="Bottom" Margin="0,6,0,0">
+                                                                <TextBlock Text="已安装" FontSize="10"
+                                                                           Foreground="{DynamicResource AccentBrush}"
+                                                                           Visibility="{Binding InstalledVisibility}" />
+                                                                <Button Content="安装" Tag="{Binding}"
+                                                                        Style="{StaticResource PclPrimaryButton}"
+                                                                        FontSize="11" Padding="10,4" Height="26"
+                                                                        HorizontalAlignment="Right"
+                                                                        Margin="8,0,0,0" Click="VersionCardInstall_Click" />
+                                                            </StackPanel>
+                                                        </Grid>
+                                                    </Border>
+                                                </DataTemplate>
+                                            </ItemsControl.ItemTemplate>
+                                        </ItemsControl>
+                                    </ScrollViewer>
                                     <TextBlock x:Name="TxtVanillaHint"
                                                Text="正在加载版本列表…"
                                                Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
@@ -1051,7 +1110,7 @@
                                 </StackPanel>
                             </TabItem>
 
-                            <TabItem Header="模组">
+                            <TabItem Header="模组" Style="{StaticResource PclSideTabItem}">
                                 <Grid Background="{DynamicResource WindowBackgroundBrush}">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
@@ -1148,7 +1207,7 @@
                                 </Grid>
                             </TabItem>
 
-                            <TabItem x:Name="TabPack" Header="整合包">
+                            <TabItem x:Name="TabPack" Header="整合包" Style="{StaticResource PclSideTabItem}">
                                 <StackPanel Background="{DynamicResource WindowBackgroundBrush}" Margin="14,14">
                                     <TextBlock Text="支持 .mrpack / CurseForge 压缩包 / MultiMC 格式。"
                                                Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
@@ -1211,7 +1270,7 @@
                                 </StackPanel>
                             </TabItem>
 
-                            <TabItem Header="加载器">
+                            <TabItem Header="加载器" Style="{StaticResource PclSideTabItem}">
                                 <StackPanel Background="{DynamicResource WindowBackgroundBrush}" Margin="14,14">
                                     <TextBlock Text="为已安装的原版版本添加 Forge / NeoForge / Fabric / Quilt。"
                                                Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />

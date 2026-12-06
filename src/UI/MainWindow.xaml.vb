@@ -47,6 +47,11 @@ Namespace Lodestone.UI
             Public Property Summary As Lodestone.Versioning.VersionSummary
             Public Property Id As String
             Public Property InstalledVisibility As Visibility
+            Public Property VersionType As String
+            Public Property ReleaseTime As String
+            Public Property ReleaseDate As String
+            Public Property IsInstalled As Boolean
+            Public Property CardOpacity As Double
         End Class
 
         Private _config As LauncherConfig
@@ -658,14 +663,21 @@ Namespace Lodestone.UI
                 End If
                 Dim choices As New List(Of VersionChoice)()
                 For Each rel In releases
+                    Dim isInstalled = installed.Contains(rel.Id)
                     choices.Add(New VersionChoice With {
                         .Summary = rel,
                         .Id = rel.Id,
-                        .InstalledVisibility = If(installed.Contains(rel.Id), Visibility.Visible, Visibility.Collapsed)
+                        .InstalledVisibility = If(isInstalled, Visibility.Visible, Visibility.Collapsed),
+                        .IsInstalled = isInstalled,
+                        .VersionType = rel.Type,
+                        .ReleaseTime = If(rel.ReleaseTime, ""),
+                        .ReleaseDate = FormatReleaseDate(rel.ReleaseTime),
+                        .CardOpacity = If(isInstalled, 0.55, 1.0)
                     })
                 Next
                 RunOnUi(Sub()
                             VersionCombo.ItemsSource = choices
+                            VersionCards.ItemsSource = choices
                             If choices.Count > 0 Then VersionCombo.SelectedIndex = 0
                             SetStatus("就绪")
                         End Sub)
@@ -1107,6 +1119,24 @@ Namespace Lodestone.UI
 
         Private Sub OnInstanceSearchChanged(sender As Object, e As TextChangedEventArgs)
             If _instanceView IsNot Nothing Then _instanceView.View.Refresh()
+        End Sub
+
+        ''' <summary>Trim an ISO manifest timestamp down to a readable date.</summary>
+        Private Shared Function FormatReleaseDate(iso As String) As String
+            If String.IsNullOrEmpty(iso) Then Return ""
+            If iso.Length >= 10 Then Return iso.Substring(0, 10)
+            Return iso
+        End Function
+
+        ''' <summary>A version card's 安装 button selects that version, then runs
+        ''' the exact same install path as the main 安装此版本 button.</summary>
+        Private Sub VersionCardInstall_Click(sender As Object, e As RoutedEventArgs)
+            Dim btn = TryCast(sender, Button)
+            If btn Is Nothing Then Return
+            Dim choice = TryCast(btn.Tag, VersionChoice)
+            If choice Is Nothing Then Return
+            VersionCombo.SelectedItem = choice
+            OnInstallClick(sender, e)
         End Sub
 
         ' ------------------------------------------------------------------

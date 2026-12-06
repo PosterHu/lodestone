@@ -1,8 +1,9 @@
-param(
+﻿param(
     [string]$Exe = (Join-Path $PSScriptRoot "..\bin\Release\Lodestone.exe"),
     [string]$Out = (Join-Path $PSScriptRoot "..\_shots\lodestone-download.png"),
     [string]$NavButton = "BtnNavDownload",
     [int]$TabIndex = 0,
+    [string]$Tab = "",
     [int]$Width = 1180,
     [int]$Height = 860
 )
@@ -16,7 +17,24 @@ param(
 Add-Type -AssemblyName PresentationFramework, PresentationCore, WindowsBase
 Add-Type -AssemblyName System.Drawing
 
+New-Item -ItemType Directory -Force -Path (Split-Path $Out) | Out-Null
+
+# Byte-load avoids the 0x80131515 remote-path refusal; the resolver serves
+# the embedded Core.dll to MainWindow's constructor.
+$corePath = Join-Path (Split-Path $Exe) "Lodestone.Core.dll"
+$coreAsm = $null
+if (Test-Path $corePath) {
+    $coreAsm = [System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($corePath))
+}
 $asm = [System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($Exe))
+$resolveHandler = [ResolveEventHandler] {
+    param($sender, $e)
+    $name = (New-Object System.Reflection.AssemblyName($e.Name)).Name
+    if ($name -eq "Lodestone.Core" -and $script:coreAsm) { return $script:coreAsm }
+    return $null
+}
+[AppDomain]::CurrentDomain.add_AssemblyResolve($resolveHandler)
+
 $type = $asm.GetType("Lodestone.UI.MainWindow")
 if (-not $type) { "TYPE_NOT_FOUND"; exit 1 }
 
@@ -28,6 +46,10 @@ $win.UpdateLayout()
 
 # Navigate first: the tab strip only exists on the download page.
 if ($NavButton -ne "") {
+    # Accept either a button name or a page name from the spec.
+    $pageToButton = @{ "launch" = "BtnNavLaunch"; "download" = "BtnNavDownload";
+                       "more" = "BtnNavMore"; "settings" = "BtnNavSettings" }
+    if ($pageToButton.ContainsKey($NavButton)) { $NavButton = $pageToButton[$NavButton] }
     $nav = $win.FindName($NavButton)
     if ($nav) {
         $nav.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Button]::ClickEvent)))
@@ -40,6 +62,12 @@ if ($NavButton -ne "") {
 
 $tabs = $win.FindName("DownloadTabs")
 if ($tabs) {
+    # Accept a friendly tab name as well as a numeric index.
+    if ($Tab -ne "") {
+        $names = @("原版", "模组", "整合包", "加载器")
+        $found = [Array]::IndexOf($names, $Tab)
+        if ($found -ge 0) { $TabIndex = $found }
+    }
     if ($TabIndex -ge 0 -and $TabIndex -lt $tabs.Items.Count) {
         $tabs.SelectedIndex = $TabIndex
         $win.UpdateLayout()
