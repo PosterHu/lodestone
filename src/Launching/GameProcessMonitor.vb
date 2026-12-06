@@ -84,6 +84,13 @@ Namespace Launching
             _analyzer = If(analyzer, CrashAnalyzer.CreateDefault())
         End Sub
 
+        ''' <summary>
+        ''' The instance mods folder, handed to the analyser so a crash can name
+        ''' the offending mod instead of only its id. Start() sets this from the
+        ''' working directory when the caller has not.
+        ''' </summary>
+        Public Property ModsDirectory As String = ""
+
         Public ReadOnly Property IsRunning As Boolean
             Get
                 Dim p = _process
@@ -124,6 +131,14 @@ Namespace Launching
             If IsRunning Then Throw New InvalidOperationException("已有游戏进程在运行")
 
             If Not File.Exists(workingDirectory) Then Directory.CreateDirectory(workingDirectory)
+
+            ' Attribution needs the mods folder to turn a mod id into a name.
+            ' Only default it when the caller did not set it, so a caller
+            ' that already knows better (per-instance mods dir) wins.
+            If String.IsNullOrEmpty(ModsDirectory) AndAlso Not String.IsNullOrEmpty(workingDirectory) Then
+                ModsDirectory = Path.Combine(workingDirectory, "mods")
+            End If
+            If _analyzer IsNot Nothing Then _analyzer.ModsDirectory = ModsDirectory
 
             ' Launchers get told "java" or a bare exe name often enough that a
             ' strict File.Exists check is wrong; resolve through the working

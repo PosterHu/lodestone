@@ -64,6 +64,7 @@
     <Compile Include="src\Launching\LaunchService.vb" />
     <Compile Include="src\Launching\GameOptions.vb" />
     <Compile Include="src\Crash\CrashAnalyzer.vb" />
+    <Compile Include="src\Crash\ModAttributor.vb" />
     <Compile Include="src\Installer\NativesExtractor.vb" />
     <Compile Include="src\Installer\VanillaInstaller.vb" />
     <Compile Include="src\Installer\LoaderInstaller.vb" />

@@ -83,6 +83,76 @@ Namespace Lodestone.UI
                 .Margin = New Thickness(0, 6, 0, 0)
             })
 
+            ' --- which mod -------------------------------------------------
+            ' "模组冲突" alone leaves the user hunting through a 2000-line log.
+            ' Naming the mod is the actionable half of the answer, so it gets its
+            ' own line rather than being buried in the advice paragraph.
+            If _report IsNot Nothing AndAlso _report.LikelyMod IsNot Nothing Then
+                Dim culprit = _report.LikelyMod
+                Dim culpritPanel As New StackPanel With {.Margin = New Thickness(0, 12, 0, 0)}
+
+                culpritPanel.Children.Add(New TextBlock With {
+                    .Text = "指向的模组：" & culprit.ToString(),
+                    .FontSize = 13,
+                    .FontWeight = FontWeights.SemiBold,
+                    .Foreground = New SolidColorBrush(Color.FromRgb(&HF0, &HF2, &HF4)),
+                    .TextWrapping = TextWrapping.Wrap
+                })
+
+                If Not String.IsNullOrEmpty(culprit.Reason) Then
+                    culpritPanel.Children.Add(New TextBlock With {
+                        .Text = culprit.Reason,
+                        .FontSize = 11,
+                        .Foreground = Faint,
+                        .Margin = New Thickness(0, 3, 0, 0),
+                        .TextWrapping = TextWrapping.Wrap
+                    })
+                End If
+
+                ' The jar path is what the user actually has to delete or
+                ' update; the display name alone does not tell them where.
+                If Not String.IsNullOrEmpty(culprit.JarPath) Then
+                    culpritPanel.Children.Add(New TextBlock With {
+                        .Text = culprit.JarPath,
+                        .FontSize = 11,
+                        .Foreground = New SolidColorBrush(Color.FromRgb(&H6E, &H75, &H7E)),
+                        .Margin = New Thickness(0, 3, 0, 0),
+                        .TextWrapping = TextWrapping.Wrap
+                    })
+                End If
+
+                If culprit.Evidence.Count > 0 Then
+                    culpritPanel.Children.Add(New TextBlock With {
+                        .Text = "日志依据：" & culprit.Evidence(0),
+                        .FontSize = 11,
+                        .Foreground = New SolidColorBrush(Color.FromRgb(&H6E, &H75, &H7E)),
+                        .Margin = New Thickness(0, 3, 0, 0),
+                        .TextWrapping = TextWrapping.Wrap,
+                        .FontFamily = New Media.FontFamily("Consolas, Courier New")
+                    })
+                End If
+
+                ' Other candidates are worth listing when there are several:
+                ' a conflict often involves two mods.
+                If _report.ModCulprits.Count > 1 Then
+                    Dim others = New List(Of String)()
+                    For i As Integer = 1 To Math.Min(3, _report.ModCulprits.Count - 1)
+                        others.Add(_report.ModCulprits(i).ToString())
+                    Next
+                    If others.Count > 0 Then
+                        culpritPanel.Children.Add(New TextBlock With {
+                            .Text = "其他可能：" & String.Join("、", others.ToArray()),
+                            .FontSize = 11,
+                            .Foreground = Faint,
+                            .Margin = New Thickness(0, 5, 0, 0),
+                            .TextWrapping = TextWrapping.Wrap
+                        })
+                    End If
+                End If
+
+                head.Children.Add(culpritPanel)
+            End If
+
             Grid.SetRow(head, 0)
             grid.Children.Add(head)
 

@@ -91,9 +91,23 @@ Namespace Crash
         Public Property AnalyzedLines As Integer = 0
         Public Property LogPath As String = ""
 
+        ''' <summary>
+        ''' The mods this crash points at, best first. Empty when the log contains
+        ''' no mod-specific evidence, or when attribution was not run.
+        ''' </summary>
+        Public Property ModCulprits As New List(Of ModCulprit)
+
         Public ReadOnly Property HasAnswer As Boolean
             Get
                 Return Cause <> CrashCause.Unknown
+            End Get
+        End Property
+
+        ''' <summary>The single most likely mod, or Nothing.</summary>
+        Public ReadOnly Property LikelyMod As ModCulprit
+            Get
+                If ModCulprits Is Nothing OrElse ModCulprits.Count = 0 Then Return Nothing
+                Return ModCulprits(0)
             End Get
         End Property
 
@@ -102,7 +116,16 @@ Namespace Crash
                 Return "未能确定崩溃原因。建议查看完整日志，或把日志发到社区求助。"
             End If
             Dim conf = If(Confidence = Confidence.Certain, "确定", If(Confidence = Confidence.Likely, "很可能", "可能"))
-            Return "【" & Title & "】（" & conf & "）" & Environment.NewLine & Advice
+            ' Naming the mod in the headline is the whole point: "模组冲突" alone
+            ' leaves the user where they started.
+            Dim modLine = ""
+            If LikelyMod IsNot Nothing Then
+                modLine = Environment.NewLine & "指向的模组：" & LikelyMod.ToString()
+                If LikelyMod.Evidence.Count > 0 Then
+                    modLine &= Environment.NewLine & "  依据：" & LikelyMod.Evidence(0)
+                End If
+            End If
+            Return "【" & Title & "】（" & conf & "）" & modLine & Environment.NewLine & Advice
         End Function
 
     End Class
@@ -186,12 +209,27 @@ Namespace Crash
                 report.Title = best.Rule.Title
                 report.Advice = best.Rule.Advice
                 report.Evidence.AddRange(best.Evidence)
+
+                ' Attribution runs on the same text, but not as another rule:
+                ' "which mod" is orthogonal to "what kind of failure", and both
+                ' answers are wanted. A missing-dependency crash benefits from
+                ' knowing both that dependencies are missing AND that create
+                ' asked for flywheel.
+                report.ModCulprits = New ModAttributor().Attribute(logText, ModsDirectory).Culprits
                 Return report
             Next
 
             ' Tier 3 fallback: no rule matched, still say something useful.
-            Return FallbackGuess(report, lines, logText)
+            Dim fallback = FallbackGuess(report, lines, logText)
+            fallback.ModCulprits = New ModAttributor().Attribute(logText, ModsDirectory).Culprits
+            Return fallback
         End Function
+
+        ''' <summary>
+        ''' Mods folder consulted when naming a culprit. Empty means only the log
+        ''' is used, which still yields ids but no display names.
+        ''' </summary>
+        Public Property ModsDirectory As String = ""
 
         Private Class RuleHit
             Public Property Rule As CrashRule
