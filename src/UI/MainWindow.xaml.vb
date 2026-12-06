@@ -123,6 +123,9 @@ Namespace Lodestone.UI
 
             AddHandler BtnRefresh.Click, AddressOf OnRefreshClick
             AddHandler BtnOpenFolder.Click, AddressOf OnOpenFolderClick
+            ' Homepage quick shortcuts reuse the drawer handlers; no new logic.
+            AddHandler BtnQuickRefresh.Click, AddressOf OnRefreshClick
+            AddHandler BtnQuickOpenFolder.Click, AddressOf OnOpenFolderClick
             AddHandler BtnNewInstance.Click, AddressOf OnNewInstanceClick
             AddHandler BtnRenameInstance.Click, AddressOf OnRenameInstanceClick
             AddHandler BtnDeleteInstance.Click, AddressOf OnDeleteInstanceClick
@@ -330,6 +333,32 @@ Namespace Lodestone.UI
         End Sub
 
         ''' <summary>
+        ''' Colour the loader badge by kind. All brushes come from the active
+        ''' theme dictionary; no colour is written here.
+        ''' </summary>
+        Private Sub SetLoaderBadge(kind As Lodestone.Instances.LoaderKind)
+            Dim bgKey As String
+            Dim fgKey As String
+            Select Case kind
+                Case Lodestone.Instances.LoaderKind.Forge
+                    bgKey = "BadgeForgeBrush" : fgKey = "BadgeForgeTextBrush"
+                Case Lodestone.Instances.LoaderKind.NeoForge
+                    bgKey = "BadgeNeoForgeBrush" : fgKey = "BadgeNeoForgeTextBrush"
+                Case Lodestone.Instances.LoaderKind.Fabric
+                    bgKey = "BadgeFabricBrush" : fgKey = "BadgeFabricTextBrush"
+                Case Lodestone.Instances.LoaderKind.Quilt
+                    bgKey = "BadgeQuiltBrush" : fgKey = "BadgeQuiltTextBrush"
+                Case Lodestone.Instances.LoaderKind.OptiFine
+                    bgKey = "BadgeOptiFineBrush" : fgKey = "BadgeOptiFineTextBrush"
+                Case Else
+                    bgKey = "BadgeVanillaBrush" : fgKey = "BadgeVanillaTextBrush"
+            End Select
+            TxtLaunchLoader.Text = kind.ToString()
+            BadgeLoader.SetResourceReference(Border.BackgroundProperty, bgKey)
+            TxtLaunchLoader.SetResourceReference(TextBlock.ForegroundProperty, fgKey)
+        End Sub
+
+        ''' <summary>
         ''' Show what the next launch would actually use. The values are resolved
         ''' the same way the launch path resolves them, so an instance override
         ''' appears here even though 设置 holds a different global number.
@@ -345,7 +374,7 @@ Namespace Lodestone.UI
             End If
 
             TxtLaunchVersion.Text = inst.DisplayName
-            TxtLaunchLoader.Text = "版本 " & inst.VersionId
+            SetLoaderBadge(inst.Loader)
 
             Dim mem = If(inst.MemoryMb > 0, inst.MemoryMb, _config.MaxMemoryMb)
             Dim w = If(inst.WindowWidth > 0, inst.WindowWidth, _config.WindowWidth)
@@ -2446,6 +2475,12 @@ Namespace Lodestone.UI
             RunOnUi(Sub()
                         LogBox.AppendText(line & Convert.ToChar(13) & Convert.ToChar(10))
                         LogBox.ScrollToEnd()
+                        ' Mirror into the collapsible launch-page log so users can
+                        ' watch progress without switching to the 更多 page.
+                        If LaunchLogBox IsNot Nothing Then
+                            LaunchLogBox.AppendText(line & Convert.ToChar(13) & Convert.ToChar(10))
+                            LaunchLogBox.ScrollToEnd()
+                        End If
                     End Sub)
         End Sub
 

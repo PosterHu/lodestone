@@ -533,6 +533,7 @@
                     <Grid.RowDefinitions>
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
+                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -661,6 +662,16 @@
                                 </StackPanel>
                             </Button>
                         </Border>
+                        <!-- Secondary shortcuts: same handlers as the drawer buttons,
+                             so no new behaviour is introduced. -->
+                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                            <Button x:Name="BtnQuickOpenFolder" Content="打开目录"
+                                    Style="{StaticResource PclButton}" FontSize="12"
+                                    Padding="10,6" Height="34" />
+                            <Button x:Name="BtnQuickRefresh" Content="刷新"
+                                    Style="{StaticResource PclButton}" FontSize="12"
+                                    Padding="10,6" Height="34" Margin="8,0,0,0" />
+                        </StackPanel>
                     </StackPanel>
 
                     <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal"
@@ -672,6 +683,23 @@
                                   Style="{StaticResource PclCheckBox}" FontSize="11"
                                   VerticalAlignment="Center" Margin="14,0,0,0" IsChecked="True" />
                     </StackPanel>
+
+                    <!-- Collapsible live log under the launch card. AppendLog writes
+                         to both this box and the full log on the 更多 page. -->
+                    <Expander Grid.Row="2" Grid.ColumnSpan="2" IsExpanded="False"
+                              Margin="0,8,0,0" Foreground="{DynamicResource TextSecondaryBrush}">
+                        <Expander.Header>
+                            <TextBlock Text="运行日志" FontSize="12"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                        </Expander.Header>
+                        <TextBox x:Name="LaunchLogBox" Height="120"
+                                 Background="{DynamicResource LogBackgroundBrush}"
+                                 Foreground="{DynamicResource LogTextBrush}"
+                                 BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                                 IsReadOnly="True" AcceptsReturn="True" FontFamily="Consolas"
+                                 FontSize="11" Padding="10" Margin="0,6,0,0"
+                                 VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap" />
+                    </Expander>
                 </Grid>
 
                 <!-- ===== per-version settings =====
