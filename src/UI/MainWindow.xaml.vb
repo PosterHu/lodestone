@@ -74,6 +74,8 @@ Namespace Lodestone.UI
         ' it for -javaagent even when the session object itself is opaque. Empty
         ' means "not using external login" and the injector argument is skipped.
         Private _authlibServer As String = ""
+        ' The client token the server issued; needed to rebind a character.
+        Private _authlibClientToken As String = ""
         Private _authlibInjectorPath As String = ""
 
         ' --- local mod management ------------------------------------------------
@@ -154,6 +156,7 @@ Namespace Lodestone.UI
             ' External (authlib-injector) login.
             AddHandler BtnAuthlibLogin.Click, AddressOf OnAuthlibLoginClick
             AddHandler BtnAuthlibDropHint.Click, AddressOf OnAuthlibDropHintClick
+            AddHandler BtnAuthlibUseProfile.Click, AddressOf OnAuthlibUseProfileClick
 
             ' Dropping an authlib token file anywhere on the window logs in.
             AddHandler Me.Drop, AddressOf OnWindowDrop
@@ -2496,10 +2499,26 @@ Namespace Lodestone.UI
         ''' never written anywhere; what gets saved is the resulting access
         ''' token, through AccountStore's DPAPI path.
         ''' </summary>
+        ''' <summary>
+        ''' External (skin-site) login.
+        '''
+        ''' Uses AuthlibAuth.Login, not Authenticate: an account owning more than
+        ''' one character authenticates with an UNBOUND token, which the session
+        ''' server then rejects — the game shows "Invalid session" rather than the
+        ''' login failing, so it looks like a launcher bug in game. Login binds the
+        ''' character as part of signing in.
+        '''
+        ''' When the account owns several characters and the user has not picked
+        ''' one, the picker is filled and the user is asked to choose instead of
+        ''' silently taking the first: logging someone in as the wrong character
+        ''' is worse than one extra click.
+        ''' </summary>
         Private Sub OnAuthlibLoginClick(sender As Object, e As RoutedEventArgs)
             Dim server = If(TxtAuthlibServer.Text, "").Trim()
             Dim name = If(TxtPlayer.Text, "").Trim()
             Dim password = If(TxtAuthlibPassword.Password, "")
+            Dim picked = TryCast(ComboAuthlibProfile.SelectedItem, AuthlibProfile)
+            Dim wantedName = If(picked Is Nothing, "", picked.UserName)
 
             If server.Length = 0 Then
                 TxtAuthlibStatus.Text = "请填写服务器地址。"
@@ -2515,37 +2534,159 @@ Namespace Lodestone.UI
             End If
 
             BeginWork()
+            BtnAuthlibLogin.IsEnabled = False
             TxtAuthlibStatus.Text = "正在登录 " & server & "…"
 
             Task.Run(Sub()
                          Try
-                             Dim res = AuthlibAuth.Authenticate(server, name, password, "")
+                             Dim res = AuthlibAuth.Login(server, name, password, "",
+                                                         If(wantedName = "", Nothing, wantedName),
+                                                         CancellationToken.None)
+
                              If res Is Nothing OrElse Not res.Success Then
                                  Dim why = If(res Is Nothing, "没有响应",
                                               If(res.ErrorMessage, res.ErrorCode))
-                                 RunOnUi(Sub() TxtAuthlibStatus.Text = "登录失败：" & why)
+                                 Dim multi = res IsNot Nothing AndAlso res.AvailableProfiles IsNot Nothing AndAlso
+                                             res.AvailableProfiles.Count > 1
+
+                                 RunOnUi(Sub()
+                                             TxtAuthlibStatus.Text = "登录失败：" & why
+                                             ' Offer the character list so the user can pick one and
+                                             ' retry, instead of being told only that it failed.
+                                             If multi Then ShowProfilePicker(res.AvailableProfiles, res.UserName)
+                                         End Sub)
                                  Return
                              End If
 
+                             ' A single-character account needs no choice; a multi one
+                             ' that the server bound on its own is fine too.
+                             Dim needsChoice = res.AvailableProfiles IsNot Nothing AndAlso
+                                               res.AvailableProfiles.Count > 1 AndAlso
+                                               wantedName = ""
+
                              Dim session As New AccountSession(
-                                 res.UserName, res.Uuid, res.AccessToken, "mojang",
+                                 res.UserName, res.Uuid, res.AccessToken,
+                                 If(_authlibServer = "", "mojang", "mojang"),
                                  SessionState.Valid)
 
                              RunOnUi(Sub()
                                          _accountSession = session
                                          _authlibServer = AuthlibAuth.NormalizeServer(server)
+                                         _authlibClientToken = If(res.ClientToken, "")
                                          _msRefreshToken = ""
                                          TxtAuthlibPassword.Password = ""
                                          PanelDeviceCode.Visibility = Visibility.Collapsed
                                          RememberSession(AccountKind.AuthlibInjector, session, "", _authlibServer)
-                                         TxtAuthlibStatus.Text = "已登录：" & session.UserName
+
+                                         If needsChoice Then
+                                             ShowProfilePicker(res.AvailableProfiles, res.UserName)
+                                             TxtAuthlibStatus.Text = "已登录，但这个账号有 " &
+                                                 res.AvailableProfiles.Count & " 个角色。当前是 " &
+                                                 res.UserName & "，要换请在下方选择后用这个角色登录。"
+                                         Else
+                                             If PanelAuthlibProfile.Visibility = Visibility.Visible Then
+                                                 ShowProfilePicker(res.AvailableProfiles, res.UserName)
+                                             End If
+                                             TxtAuthlibStatus.Text = "已登录：" & session.UserName
+                                         End If
                                          SetAccountMessage("外置登录成功，启动时会自动注入皮肤站。")
                                          RefreshAccountUi()
                                      End Sub)
                          Catch ex As Exception
                              RunOnUi(Sub() TxtAuthlibStatus.Text = "登录失败：" & ex.Message)
                          Finally
-                             RunOnUi(Sub() FinishWork("就绪"))
+                             RunOnUi(Sub()
+                                         BtnAuthlibLogin.IsEnabled = True
+                                     End Sub)
+                             FinishWork("就绪")
+                         End Try
+                     End Sub)
+        End Sub
+
+        ''' <summary>
+        ''' Fills the character combo and reveals it. Called on success (so the user
+        ''' can switch) and on failure with several characters (so the user can pick
+        ''' one and retry).
+        ''' </summary>
+        Private Sub ShowProfilePicker(profiles As List(Of AuthlibProfile), selectedName As String)
+            If profiles Is Nothing OrElse profiles.Count = 0 Then
+                PanelAuthlibProfile.Visibility = Visibility.Collapsed
+                Return
+            End If
+
+            ComboAuthlibProfile.ItemsSource = profiles
+            ComboAuthlibProfile.DisplayMemberPath = "UserName"
+
+            Dim match As AuthlibProfile = Nothing
+            For Each p In profiles
+                If String.Equals(p.UserName, selectedName, StringComparison.OrdinalIgnoreCase) Then
+                    match = p
+                    Exit For
+                End If
+            Next
+            If match Is Nothing Then match = profiles(0)
+            ComboAuthlibProfile.SelectedItem = match
+
+            PanelAuthlibProfile.Visibility = Visibility.Visible
+
+            ' The picker is only useful with a name to switch to.
+            BtnAuthlibUseProfile.IsEnabled = profiles.Count > 1
+        End Sub
+
+        ''' <summary>
+        ''' Switches the active character without asking for the password again:
+        ''' the stored token plus a bound refresh is enough for the server.
+        ''' </summary>
+        Private Sub OnAuthlibUseProfileClick(sender As Object, e As RoutedEventArgs)
+            Dim picked = TryCast(ComboAuthlibProfile.SelectedItem, AuthlibProfile)
+            If picked Is Nothing Then
+                TxtAuthlibStatus.Text = "请先选择一个角色。"
+                Return
+            End If
+            If _accountSession Is Nothing OrElse String.IsNullOrEmpty(_authlibServer) Then
+                TxtAuthlibStatus.Text = "请先完成外置登录。"
+                Return
+            End If
+
+            BeginWork()
+            BtnAuthlibUseProfile.IsEnabled = False
+            TxtAuthlibStatus.Text = "正在切换到 " & picked.UserName & "…"
+
+            Dim server = _authlibServer
+            Dim token = _accountSession.AccessToken
+            Dim clientToken = If(_authlibClientToken, "")
+            Dim target = picked
+
+            Task.Run(Sub()
+                         Try
+                             Dim res = AuthlibAuth.Refresh(server, token, clientToken,
+                                                           CancellationToken.None,
+                                                           target.Uuid, target.UserName)
+                             If res Is Nothing OrElse Not res.Success Then
+                                 Dim why = If(res Is Nothing, "没有响应",
+                                              If(res.ErrorMessage, res.ErrorCode))
+                                 RunOnUi(Sub() TxtAuthlibStatus.Text = "切换失败：" & why)
+                                 Return
+                             End If
+
+                             Dim session As New AccountSession(
+                                 res.UserName, res.Uuid, res.AccessToken, "mojang", SessionState.Valid)
+
+                             RunOnUi(Sub()
+                                         _accountSession = session
+                                         _authlibClientToken = res.ClientToken
+                                         RememberSession(AccountKind.AuthlibInjector, session, "", server)
+                                         TxtAuthlibStatus.Text = "已切换到：" & session.UserName
+                                         SetAccountMessage("当前角色：" & session.UserName)
+                                         RefreshAccountUi()
+                                     End Sub)
+                         Catch ex As Exception
+                             RunOnUi(Sub() TxtAuthlibStatus.Text = "切换失败：" & ex.Message)
+                         Finally
+                             RunOnUi(Sub()
+                                         BtnAuthlibUseProfile.IsEnabled = True
+                                     End Sub)
+                             FinishWork("就绪")
                          End Try
                      End Sub)
         End Sub

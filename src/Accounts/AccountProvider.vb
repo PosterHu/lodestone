@@ -368,9 +368,22 @@ Namespace Accounts
         End Sub
 
         ''' <summary>JVM argument that injects the authlib skin server.</summary>
+        ''' <summary>
+        ''' The -javaagent argument for this skin site.
+        '''
+        ''' Returned UNQUOTED. The command builder decides quoting: it wraps an
+        ''' argument in quotes when it contains a space and escapes any quote
+        ''' inside. Pre-quoting here produced
+        '''   "-javaagent:\"C:\...\injector.jar\"=https://..."
+        ''' which Java passes to the agent loader with literal backslash-quote
+        ''' characters in the path, so it fails with
+        '''   Error opening zip file or JAR manifest missing : "C:\...\injector.jar"
+        ''' and the VM dies with "agent library failed to init: instrument".
+        ''' </summary>
         Public Function GetInjectorArgument(injectorJarPath As String) As String
             If String.IsNullOrWhiteSpace(_server) Then Return ""
-            Return "-javaagent:""" & injectorJarPath & """=" & _server
+            If String.IsNullOrWhiteSpace(injectorJarPath) Then Return ""
+            Return "-javaagent:" & injectorJarPath & "=" & _server
         End Function
 
         Public Function ExportState() As IDictionary(Of String, String) Implements IAccountProvider.ExportState

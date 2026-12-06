@@ -37,6 +37,7 @@ Module VerifyAuthlib
         TestNoProfiles()
         TestErrorBody()
         TestServerNormalization()
+        TestInjectorArgument()
 
         Console.WriteLine()
         Console.WriteLine("=== RESULT: " & _pass & " passed, " & _fail & " failed ===")
@@ -136,6 +137,42 @@ Module VerifyAuthlib
         Check("保留路径", AuthlibAuth.NormalizeServer("https://example.com/api/yggdrasil") = "https://example.com/api/yggdrasil",
               AuthlibAuth.NormalizeServer("https://example.com/api/yggdrasil"))
         Check("空值", AuthlibAuth.NormalizeServer("") = "")
+    End Sub
+
+''' <summary>
+    ''' The -javaagent argument must NOT carry quotes of its own. The command
+    ''' builder quotes an argument when it contains a space and escapes any quote
+    ''' inside; a pre-quoted value produced
+    '''   "-javaagent:\"C:\...\jar\"=https://site"
+    ''' which Java hands to the agent loader with literal backslash-quote
+    ''' characters, so the VM died with
+    '''   Error opening zip file or JAR manifest missing
+    '''   agent library failed to init: instrument
+    ''' and nothing launched. This test exists because the symptom appears only
+    ''' once a real game starts, not in any unit call.
+    ''' </summary>
+    Sub TestInjectorArgument()
+        Console.WriteLine("[8] 注入器参数格式")
+
+        Dim provider As New AuthlibAccountProvider("https://littleskin.cn")
+        Dim arg = provider.GetInjectorArgument("C:\game\runtime\authlib-injector.jar")
+
+        Check("非空", arg <> "", arg)
+        Check("以 -javaagent: 开头", arg.StartsWith("-javaagent:"), arg)
+        Check("含 jar 路径", arg.Contains("authlib-injector.jar"))
+        Check("含服务器地址", arg.Contains("https://littleskin.cn"))
+        ' The decisive assertion: no quote characters anywhere in the value.
+        ' Built via Convert.ToChar because VB has no backslash escape; writing
+        ' "\"" here would end the literal early.
+        Dim quoteChar = Convert.ToChar(34)
+        Check("不含引号（引号由命令构建器负责）", arg.IndexOf(quoteChar) < 0, arg)
+        Check("不含转义引号序列", arg.IndexOf(Convert.ToChar(92) & quoteChar) < 0, arg)
+
+        ' No server means no argument at all, not a half-built one.
+        Dim blank As New AuthlibAccountProvider("")
+        Check("空服务器返回空串", blank.GetInjectorArgument("x.jar") = "",
+              blank.GetInjectorArgument("x.jar"))
+        Check("空路径返回空串", provider.GetInjectorArgument("") = "")
     End Sub
 
 End Module

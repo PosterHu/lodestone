@@ -1243,6 +1243,23 @@
                                                          Padding="8,6" Height="32" />
                                         </StackPanel>
                                     </StackPanel>
+                                    <!-- Character picker. A skin-site account can own
+                                         several characters, and the token is only usable
+                                         once one of them is bound, so this has to be
+                                         visible rather than silently taking the first. -->
+                                    <StackPanel x:Name="PanelAuthlibProfile" Orientation="Horizontal"
+                                                Margin="0,8,0,0" Visibility="Collapsed">
+                                        <TextBlock Text="角色" Style="{StaticResource Label}"
+                                                   FontSize="11" VerticalAlignment="Center" />
+                                        <ComboBox x:Name="ComboAuthlibProfile" Width="200"
+                                                  Margin="8,0,0,0"
+                                                  Background="#23262B" Foreground="#E6E8EB"
+                                                  BorderBrush="#353A42" BorderThickness="1"
+                                                  Padding="8,5" Height="30" />
+                                        <Button x:Name="BtnAuthlibUseProfile" Content="用这个角色登录"
+                                                Style="{StaticResource FlatButton}"
+                                                Padding="12,7" FontSize="12" Margin="8,0,0,0" />
+                                    </StackPanel>
                                     <Grid Margin="0,8,0,0">
                                         <Grid.ColumnDefinitions>
                                             <ColumnDefinition Width="Auto" />
