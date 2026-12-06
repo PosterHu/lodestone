@@ -69,7 +69,21 @@
   环境变量，本机未配置，基线与 UI 改动后均跳过（47 passed + 2 skipped）。
   这两项与 UI 无关，不是回归。
 
-## 5. 提交历史
+## 5. 推送未完成（需要下一个人处理）
+
+本地 6 个提交全部就绪（`git log --oneline` 可见），但 `git push origin master`
+无法完成：会话里没有 GitHub 凭据。
+
+- `credential.helper=manager`（Git Credential Manager）会弹 GUI 等待交互，
+  而本会话无人应答，进程挂起（已终止）。
+- `GIT_TERMINAL_PROMPT=0` 时 git 报 `could not read Username for 'https://github.com'`。
+- 环境变量里没有 `GITHUB_TOKEN` / `GH_TOKEN` / `GITHUB_PAT` / `GIT_TOKEN`。
+- `~/.ssh` 下没有密钥，也没有安装 `gh` CLI。
+
+**下一个人只需**：在有凭据的终端里执行 `git push origin master`。
+代码与提交已在本地就绪，不需要重新编译或测试。
+
+## 6. 提交历史
 
 - `a613048` 修复渲染脚本的中文路径加载问题
 - `fbdc21d` 主题字典 + 自绘标题栏
