@@ -169,6 +169,20 @@ Module VerifyOptions
         Check("viewBobbing=false", opts("viewBobbing") = "false", opts("viewBobbing"))
         Check("补上了未出现的项（fovEffectScale）", opts.ContainsKey("fovEffectScale"),
               If(opts.ContainsKey("fovEffectScale"), opts("fovEffectScale"), "<缺失>"))
+
+        ' First-run screens. onboardAccessibility gates the "enable the Narrator
+        ' or visit accessibility settings?" dialog: false suppresses it. Verified
+        ' against a real 26.1.2 NeoForge launch, where the dialog appeared with
+        ' true and was skipped with false.
+        Check("关闭引导屏 onboardAccessibility=false",
+              opts.ContainsKey("onboardAccessibility") AndAlso opts("onboardAccessibility") = "false",
+              If(opts.ContainsKey("onboardAccessibility"), opts("onboardAccessibility"), "<缺失>"))
+        Check("跳过多人游戏警告",
+              opts.ContainsKey("skipMultiplayerWarning") AndAlso opts("skipMultiplayerWarning") = "true",
+              If(opts.ContainsKey("skipMultiplayerWarning"), opts("skipMultiplayerWarning"), "<缺失>"))
+        Check("教程不显示 tutorialStep=none",
+              opts.ContainsKey("tutorialStep") AndAlso opts("tutorialStep") = "none",
+              If(opts.ContainsKey("tutorialStep"), opts("tutorialStep"), "<缺失>"))
         Check("没有动语言", Not opts.ContainsKey("lang") OrElse opts("lang") = "",
               If(opts.ContainsKey("lang"), opts("lang"), "<无>"))
     End Sub

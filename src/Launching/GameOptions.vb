@@ -69,6 +69,7 @@ Namespace Launching
             {"narrator", "0"},
             {"showSubtitles", "false"},
             {"highContrast", "false"},
+            {"highContrastBlockOutline", "false"},
             {"viewBobbing", "false"},
             {"fovEffectScale", "0.0"},
             {"screenEffectScale", "0.0"},
@@ -77,6 +78,25 @@ Namespace Launching
             {"toggleCrouch", "false"},
             {"toggleSprint", "false"},
             {"touchscreen", "false"}
+        }
+
+        ''' <summary>
+        ''' First-run prompts that Minecraft shows before the main menu.
+        '''
+        ''' onboardAccessibility gates the "enable the Narrator or visit
+        ''' accessibility settings?" screen and is READ as "should I show it".
+        ''' Setting it to true therefore *causes* the screen; false is what
+        ''' suppresses it. The game writes false after the screen has been
+        ''' dismissed, so a pre-seeded false is indistinguishable from "already
+        ''' answered" and the prompt never appears.
+        '''
+        ''' tutorialStep is kept as "none" so the in-game tutorial overlay does not
+        ''' reappear on a fresh world.
+        ''' </summary>
+        Private Shared ReadOnly OnboardingOffValues As String(,) = {
+            {"onboardAccessibility", "false"},
+            {"skipMultiplayerWarning", "true"},
+            {"tutorialStep", "none"}
         }
 
         ''' <summary>
@@ -158,6 +178,22 @@ Namespace Launching
                 For i As Integer = 0 To AccessibilityOffValues.GetLength(0) - 1
                     Dim key = AccessibilityOffValues(i, 0)
                     Dim wanted = AccessibilityOffValues(i, 1)
+                    Dim current As String = Nothing
+                    Dim hasKey = values.TryGetValue(key, current)
+                    If Not hasKey Then order.Add(key)
+                    If Not String.Equals(current, wanted, StringComparison.Ordinal) Then
+                        values(key) = wanted
+                        written += 1
+                    End If
+                Next
+
+                ' Suppress the first-run screens. Without these the game still
+                ' shows the Narrator prompt before the main menu no matter what
+                ' the accessibility options say, because that screen is driven by
+                ' its own flag rather than by the options it offers.
+                For i As Integer = 0 To OnboardingOffValues.GetLength(0) - 1
+                    Dim key = OnboardingOffValues(i, 0)
+                    Dim wanted = OnboardingOffValues(i, 1)
                     Dim current As String = Nothing
                     Dim hasKey = values.TryGetValue(key, current)
                     If Not hasKey Then order.Add(key)
