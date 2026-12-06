@@ -44,6 +44,7 @@ Module VerifyAttribution
             TestDuplicateMod()
             TestMixinFailure()
             TestStackTracePackage()
+            TestSharedPackageRoot()
             TestUnrelatedCrash()
             TestNoModsFolder()
             TestLoaderNotBlamed()
@@ -202,6 +203,34 @@ Module VerifyAttribution
         Check("找到元凶", rep.HasCulprit, rep.Message)
         Check("指向 create", top IsNot Nothing AndAlso top.ModId = "create",
               If(top Is Nothing, "", top.ModId))
+    End Sub
+
+    ''' <summary>
+    ''' Two mods sharing a package root must not both be blamed.
+    '''
+    ''' Sodium and Sodium Extra both ship classes under net.caffeinemc.mods, so
+    ''' matching the shared prefix nominated whichever was scanned first as a
+    ''' second culprit with the same stack evidence. The real pack reproduced it:
+    ''' a Sodium Extra mixin failure also named Sodium.
+    ''' </summary>
+    Sub TestSharedPackageRoot()
+        Console.WriteLine("[5b] 两个 mod 共用包根（不应互相牵连）")
+        ResetMods()
+        MakeModJar("sodium-0.9.2.jar", "sodium", "Sodium", "net.caffeinemc.mods.sodium")
+        MakeModJar("sodium-extra-0.9.5.jar", "sodium-extra", "Sodium Extra",
+                   "net.caffeinemc.mods.sodiumextra")
+
+        Dim log = "Caused by: org.spongepowered.asm.mixin.throwables.MixinApplyError: " &
+                  "Mixin [sodium-extra.mixins.json:MixinOptionsScreen] from mod [sodium-extra] failed" & NL() &
+                  "	at net.caffeinemc.mods.sodiumextra.SodiumExtra.onInitializeClient(SodiumExtra.java:142)" & NL()
+
+        Dim rep = New ModAttributor().Attribute(log, Path.Combine(_root, "mods"))
+        Dim top = rep.Top()
+        Check("指向 sodium-extra", top IsNot Nothing AndAlso top.ModId = "sodium-extra",
+              If(top Is Nothing, "", top.ModId))
+        ' The failure mode that matters: a bystander with identical evidence.
+        Check("没有牵连 sodium", rep.Culprits.Count = 1,
+              "culprits=" & rep.Culprits.Count)
     End Sub
 
     Sub TestUnrelatedCrash()

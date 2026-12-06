@@ -181,11 +181,22 @@ Namespace Crash
                     Continue For
                 End If
 
+                ' Longest matching prefix wins. A frame can sit under both a mod's
+                ' root package and its own sub-package, and naming the more
+                ' specific one is the difference between "Sodium" and "Sodium
+                ' Extra" when both are installed.
+                Dim bestPkg = ""
+                Dim bestMod = ""
                 For Each pkg In packages
+                    If pkg.Key.Length <= bestPkg.Length Then Continue For
                     If line.IndexOf(pkg.Key, StringComparison.OrdinalIgnoreCase) >= 0 Then
-                        AddCulprit(byKey, pkg.Value, 55, line, "异常堆栈里有这个模组的包")
+                        bestPkg = pkg.Key
+                        bestMod = pkg.Value
                     End If
                 Next
+                If bestMod <> "" Then
+                    AddCulprit(byKey, bestMod, 55, line, "异常堆栈里有这个模组的包")
+                End If
             Next
 
             ' --- 3. jar file names --------------------------------------
@@ -334,22 +345,35 @@ Namespace Crash
             Return out
         End Function
 
-        ''' <summary>Map of package prefix -> mod id, for stack-trace matching.</summary>
+        ''' <summary>
+        ''' Map of package prefix -> mod id, for stack-trace matching.
+        '''
+        ''' Only unambiguous prefixes survive. Sodium and Sodium Extra both live
+        ''' under net.caffeinemc.mods, and keeping the first one seen meant a
+        ''' crash inside Sodium Extra also nominated Sodium as a second culprit
+        ''' with the same evidence. A prefix two jars claim identifies neither.
+        ''' </summary>
         Private Shared Function CollectPackages(mods As List(Of ModFileInfo)) As Dictionary(Of String, String)
-            Dim map As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+            Dim owners As New Dictionary(Of String, String)(StringComparer.OrdinalIgnoreCase)
+            Dim ambiguous As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+
             For Each m In mods
                 For Each pkg In m.Packages
-                    ' Longest prefix wins: a shaded library inside a mod should not
-                    ' shadow the mod's own package. Insertion order is not enough,
-                    ' so store the longest per key collision.
                     Dim existing As String = Nothing
-                    If map.TryGetValue(pkg, existing) Then
-                        If existing.Length >= m.ModId.Length Then Continue For
+                    If owners.TryGetValue(pkg, existing) Then
+                        If Not String.Equals(existing, m.ModId, StringComparison.OrdinalIgnoreCase) Then
+                            ambiguous.Add(pkg)
+                        End If
+                    Else
+                        owners(pkg) = m.ModId
                     End If
-                    map(pkg) = m.ModId
                 Next
             Next
-            Return map
+
+            For Each pkg In ambiguous
+                owners.Remove(pkg)
+            Next
+            Return owners
         End Function
 
         Private Shared Function FindInfo(mods As List(Of ModFileInfo), modId As String) As ModFileInfo
