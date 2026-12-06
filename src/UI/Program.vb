@@ -26,6 +26,12 @@ Namespace Lodestone.UI
 
             Dim app As New Application()
             app.ShutdownMode = ShutdownMode.OnMainWindowClose
+            ' Theme palettes live at Application scope so secondary windows such
+            ' as CrashDialog can resolve the same role brushes as MainWindow.
+            app.Resources.MergedDictionaries.Add(
+                New ResourceDictionary With {.Source = New Uri("/Lodestone;component/src/UI/Theme/Light.xaml", UriKind.Relative)})
+            app.Resources.MergedDictionaries.Add(
+                New ResourceDictionary With {.Source = New Uri("/Lodestone;component/src/UI/Theme/Styles.xaml", UriKind.Relative)})
             Dim window As New MainWindow()
             app.MainWindow = window
             app.Run(window)

@@ -101,6 +101,7 @@ Namespace Lodestone.UI
             AddHandler BtnEntryPackExport.Click, AddressOf OnEntryPackExportClick
             AddHandler BtnEntryModSearch.Click, AddressOf OnEntryModSearchClick
             AddHandler BtnEntryAbout.Click, AddressOf OnEntryAboutClick
+            AddHandler BtnEntryCrashAnalyze.Click, AddressOf OnEntryCrashAnalyzeClick
             AddHandler BtnNavLaunch.Click, AddressOf OnNavLaunchClick
             AddHandler BtnNavDownload.Click, AddressOf OnNavDownloadClick
             AddHandler BtnNavMore.Click, AddressOf OnNavMoreClick
@@ -969,6 +970,10 @@ Namespace Lodestone.UI
                                If(isDark, "Dark.xaml", "Light.xaml"), UriKind.Relative)
             Dim palette As New ResourceDictionary() With {.Source = uri}
             Resources.MergedDictionaries(0) = palette
+            ' Keep secondary windows (CrashDialog) on the same palette.
+            If Application.Current IsNot Nothing AndAlso Application.Current.Resources.MergedDictionaries.Count > 0 Then
+                Application.Current.Resources.MergedDictionaries(0) = New ResourceDictionary() With {.Source = uri}
+            End If
             If ComboTheme IsNot Nothing Then
                 ComboTheme.SelectedIndex = If(isDark, 1, 0)
             End If
@@ -1010,6 +1015,23 @@ Namespace Lodestone.UI
             SetTitlePage("设置")
             ShowSettingsCategory(PageSetCatAbout)
             RefreshAboutPane()
+        End Sub
+
+        Private Sub OnEntryCrashAnalyzeClick(sender As Object, e As RoutedEventArgs)
+            ' Manual entry for the crash analyzer. The automatic path runs when a
+            ' game exits abnormally; this lets a user inspect a saved log too.
+            Dim dlg As New Microsoft.Win32.OpenFileDialog() With {
+                .Title = "选择崩溃日志",
+                .Filter = "日志文件 (*.log;*.txt)|*.log;*.txt|所有文件 (*.*)|*.*"
+            }
+            If dlg.ShowDialog() <> True Then Return
+            Try
+                Dim report = Lodestone.Crash.CrashAnalyzer.CreateDefault().AnalyzeFile(dlg.FileName)
+                Dim crashDlg As New CrashDialog(Me, report, 1, TimeSpan.Zero, dlg.FileName)
+                crashDlg.ShowDialog()
+            Catch ex As Exception
+                SetStatus("日志分析失败：" & ex.Message)
+            End Try
         End Sub
 
         ' ------------------------------------------------------------------

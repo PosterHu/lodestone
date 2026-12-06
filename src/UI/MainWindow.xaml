@@ -1231,7 +1231,7 @@
 
                         <!-- PCL2-style entry card grid. Each card jumps to the
                              existing feature; no functionality is reimplemented. -->
-                        <UniformGrid Grid.Row="0" Columns="4" Margin="0,0,0,12">
+                        <UniformGrid Grid.Row="0" Columns="5" Margin="0,0,0,12">
                             <Button x:Name="BtnEntryPackImport" Style="{StaticResource PclButton}"
                                     Margin="0,0,6,0" Height="76" Padding="10,8">
                                 <StackPanel>
@@ -1260,11 +1260,20 @@
                                 </StackPanel>
                             </Button>
                             <Button x:Name="BtnEntryAbout" Style="{StaticResource PclButton}"
-                                    Margin="6,0,0,0" Height="76" Padding="10,8">
+                                    Margin="6,0,6,0" Height="76" Padding="10,8">
                                 <StackPanel>
                                     <TextBlock Text="关于" FontWeight="SemiBold" FontSize="13"
                                                Foreground="{DynamicResource TextPrimaryBrush}" />
                                     <TextBlock Text="版本与配置文件位置" FontSize="10"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
+                                </StackPanel>
+                            </Button>
+                            <Button x:Name="BtnEntryCrashAnalyze" Style="{StaticResource PclButton}"
+                                    Margin="6,0,0,0" Height="76" Padding="10,8">
+                                <StackPanel>
+                                    <TextBlock Text="崩溃日志分析" FontWeight="SemiBold" FontSize="13"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="分析 latest.log 并归因到模组" FontSize="10"
                                                Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
                                 </StackPanel>
                             </Button>

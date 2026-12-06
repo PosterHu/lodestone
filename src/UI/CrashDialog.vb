@@ -21,11 +21,31 @@ Namespace Lodestone.UI
     Public Class CrashDialog
         Inherits Window
 
-        Private Shared ReadOnly Ink As New SolidColorBrush(Color.FromRgb(&HF0, &HF2, &HF4))
-        Private Shared ReadOnly Muted As New SolidColorBrush(Color.FromRgb(&H8A, &H90, &H99))
-        Private Shared ReadOnly Faint As New SolidColorBrush(Color.FromRgb(&H5F, &H66, &H6F))
-        Private Shared ReadOnly PanelBg As New SolidColorBrush(Color.FromRgb(&H21, &H24, &H29))
-        Private Shared ReadOnly BorderInk As New SolidColorBrush(Color.FromRgb(&H31, &H36, &H3E))
+        ' All colours are resolved from the shared theme dictionary at runtime.
+        ' Keeping them as role lookups (instead of literal brushes) lets the
+        ' crash window follow the same light/dark palette as the main window.
+        Private Shared Ink As SolidColorBrush
+        Private Shared Muted As SolidColorBrush
+        Private Shared Faint As SolidColorBrush
+        Private Shared PanelBg As SolidColorBrush
+        Private Shared BorderInk As SolidColorBrush
+
+        Private Shared Sub RefreshRoleBrushes()
+            Ink = RoleBrush("TextPrimaryBrush")
+            Muted = RoleBrush("TextSecondaryBrush")
+            Faint = RoleBrush("TextMutedBrush")
+            PanelBg = RoleBrush("CardAltBackgroundBrush")
+            BorderInk = RoleBrush("CardBorderBrush")
+        End Sub
+
+        Private Shared Function RoleBrush(role As String) As SolidColorBrush
+            If Application.Current IsNot Nothing Then
+                Dim found = TryCast(Application.Current.FindResource(role), SolidColorBrush)
+                If found IsNot Nothing Then Return found
+            End If
+            ' Fallback for a standalone render where no Application resources exist.
+            Return New SolidColorBrush(Colors.Gray)
+        End Function
 
         Private ReadOnly _report As CrashReport
         Private ReadOnly _exitCode As Integer
@@ -33,6 +53,7 @@ Namespace Lodestone.UI
 
         Public Sub New(owner As Window, report As CrashReport, exitCode As Integer,
                        ranFor As TimeSpan, logPath As String)
+            RefreshRoleBrushes()
             _report = report
             _exitCode = exitCode
             _logPath = logPath
@@ -44,7 +65,7 @@ Namespace Lodestone.UI
             MinWidth = 480
             MinHeight = 360
             WindowStartupLocation = WindowStartupLocation.CenterOwner
-            Background = New SolidColorBrush(Color.FromRgb(&H16, &H18, &H1B))
+            Background = RoleBrush("WindowBackgroundBrush")
             ShowInTaskbar = False
 
             Content = BuildBody(ranFor)
@@ -62,13 +83,17 @@ Namespace Lodestone.UI
 
             Dim hasAnswer = _report IsNot Nothing AndAlso _report.HasAnswer
             Dim headlineText = If(hasAnswer, _report.Title, "未能确定崩溃原因")
-            Dim headlineColor = If(hasAnswer, Color.FromRgb(&HE0, &H8B, &H4A), Color.FromRgb(&HD9, &H6A, &H6A))
+            ' The verdict is a warm accent (advice found) or the danger colour
+            ' (no answer), both from the active theme rather than literals.
+            Dim headlineBrush = If(hasAnswer,
+                CType(Application.Current.FindResource("BadgeForgeTextBrush"), SolidColorBrush),
+                CType(Application.Current.FindResource("DangerBrush"), SolidColorBrush))
 
             head.Children.Add(New TextBlock With {
                 .Text = headlineText,
                 .FontSize = 19,
                 .FontWeight = FontWeights.SemiBold,
-                .Foreground = New SolidColorBrush(headlineColor),
+                .Foreground = headlineBrush,
                 .TextWrapping = TextWrapping.Wrap
             })
 
@@ -95,7 +120,7 @@ Namespace Lodestone.UI
                     .Text = "指向的模组：" & culprit.ToString(),
                     .FontSize = 13,
                     .FontWeight = FontWeights.SemiBold,
-                    .Foreground = New SolidColorBrush(Color.FromRgb(&HF0, &HF2, &HF4)),
+                    .Foreground = Ink,
                     .TextWrapping = TextWrapping.Wrap
                 })
 
@@ -115,7 +140,7 @@ Namespace Lodestone.UI
                     culpritPanel.Children.Add(New TextBlock With {
                         .Text = culprit.JarPath,
                         .FontSize = 11,
-                        .Foreground = New SolidColorBrush(Color.FromRgb(&H6E, &H75, &H7E)),
+                        .Foreground = Faint,
                         .Margin = New Thickness(0, 3, 0, 0),
                         .TextWrapping = TextWrapping.Wrap
                     })
@@ -125,7 +150,7 @@ Namespace Lodestone.UI
                     culpritPanel.Children.Add(New TextBlock With {
                         .Text = "日志依据：" & culprit.Evidence(0),
                         .FontSize = 11,
-                        .Foreground = New SolidColorBrush(Color.FromRgb(&H6E, &H75, &H7E)),
+                        .Foreground = Faint,
                         .Margin = New Thickness(0, 3, 0, 0),
                         .TextWrapping = TextWrapping.Wrap,
                         .FontFamily = New Media.FontFamily("Consolas, Courier New")
@@ -302,7 +327,7 @@ Namespace Lodestone.UI
         ''' </summary>
         Private Shared Function MakeScroller(inner As UIElement) As UIElement
             Dim border As New Border With {
-                .Background = New SolidColorBrush(Color.FromRgb(&H1B, &H1D, &H21)),
+                .Background = PanelBg,
                 .BorderBrush = BorderInk,
                 .BorderThickness = New Thickness(1),
                 .CornerRadius = New CornerRadius(6)
