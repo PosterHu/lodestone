@@ -1338,7 +1338,7 @@
                         <!-- PCL2-style entry card grid. Each card jumps to the
                              existing feature; no functionality is reimplemented. -->
                         <UniformGrid Grid.Row="0" Columns="5" Margin="0,0,0,12">
-                            <Button x:Name="BtnEntryPackImport" Style="{StaticResource PclButton}"
+                            <Border Style="{StaticResource PclCard}" Padding="0"><Button x:Name="BtnEntryPackImport" Style="{StaticResource PclButton}"
                                     Margin="0,0,6,0" Height="76" Padding="10,8">
                                 <StackPanel>
                                     <TextBlock Text="整合包导入" FontWeight="SemiBold" FontSize="13"
@@ -1346,8 +1346,8 @@
                                     <TextBlock Text="mrpack / CurseForge / MultiMC" FontSize="10"
                                                Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
                                 </StackPanel>
-                            </Button>
-                            <Button x:Name="BtnEntryPackExport" Style="{StaticResource PclButton}"
+                            </Button></Border>
+                            <Border Style="{StaticResource PclCard}" Padding="0"><Button x:Name="BtnEntryPackExport" Style="{StaticResource PclButton}"
                                     Margin="6,0,6,0" Height="76" Padding="10,8">
                                 <StackPanel>
                                     <TextBlock Text="整合包导出" FontWeight="SemiBold" FontSize="13"
@@ -1355,8 +1355,8 @@
                                     <TextBlock Text="导出当前实例为 mrpack" FontSize="10"
                                                Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
                                 </StackPanel>
-                            </Button>
-                            <Button x:Name="BtnEntryModSearch" Style="{StaticResource PclButton}"
+                            </Button></Border>
+                            <Border Style="{StaticResource PclCard}" Padding="0"><Button x:Name="BtnEntryModSearch" Style="{StaticResource PclButton}"
                                     Margin="6,0,6,0" Height="76" Padding="10,8">
                                 <StackPanel>
                                     <TextBlock Text="Mod 搜索" FontWeight="SemiBold" FontSize="13"
@@ -1364,8 +1364,8 @@
                                     <TextBlock Text="Modrinth 模组搜索与安装" FontSize="10"
                                                Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
                                 </StackPanel>
-                            </Button>
-                            <Button x:Name="BtnEntryAbout" Style="{StaticResource PclButton}"
+                            </Button></Border>
+                            <Border Style="{StaticResource PclCard}" Padding="0"><Button x:Name="BtnEntryAbout" Style="{StaticResource PclButton}"
                                     Margin="6,0,6,0" Height="76" Padding="10,8">
                                 <StackPanel>
                                     <TextBlock Text="关于" FontWeight="SemiBold" FontSize="13"
@@ -1373,8 +1373,8 @@
                                     <TextBlock Text="版本与配置文件位置" FontSize="10"
                                                Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
                                 </StackPanel>
-                            </Button>
-                            <Button x:Name="BtnEntryCrashAnalyze" Style="{StaticResource PclButton}"
+                            </Button></Border>
+                            <Border Style="{StaticResource PclCard}" Padding="0"><Button x:Name="BtnEntryCrashAnalyze" Style="{StaticResource PclButton}"
                                     Margin="6,0,0,0" Height="76" Padding="10,8">
                                 <StackPanel>
                                     <TextBlock Text="崩溃日志分析" FontWeight="SemiBold" FontSize="13"
@@ -1382,7 +1382,7 @@
                                     <TextBlock Text="分析 latest.log 并归因到模组" FontSize="10"
                                                Foreground="{DynamicResource TextSecondaryBrush}" Margin="0,4,0,0" />
                                 </StackPanel>
-                            </Button>
+                            </Button></Border>
                         </UniformGrid>
 
                         <TabControl Grid.Row="1" x:Name="MoreTabs" Style="{StaticResource PclTabControl}">
