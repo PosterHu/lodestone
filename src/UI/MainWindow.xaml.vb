@@ -41,6 +41,9 @@ Namespace Lodestone.UI
 
         Private _config As LauncherConfig
         Private _instances As New List(Of GameInstance)()
+        ' The instance CollectionView is kept so the search box can filter it
+        ' without rescanning the disk on every keystroke.
+        Private _instanceView As System.Windows.Data.CollectionViewSource = Nothing
         Private _manifest As VersionManifest = Nothing
         Private _launcher As LaunchService = Nothing
         Private _busy As Boolean = False
@@ -92,6 +95,7 @@ Namespace Lodestone.UI
             AddHandler Closing, AddressOf OnWindowClosing
             AddHandler BtnTitleMin.Click, AddressOf OnTitleMinClick
             AddHandler BtnTitleClose.Click, AddressOf OnTitleCloseClick
+            AddHandler TxtInstanceSearch.TextChanged, AddressOf OnInstanceSearchChanged
             AddHandler BtnNavLaunch.Click, AddressOf OnNavLaunchClick
             AddHandler BtnNavDownload.Click, AddressOf OnNavDownloadClick
             AddHandler BtnNavMore.Click, AddressOf OnNavMoreClick
@@ -241,6 +245,8 @@ Namespace Lodestone.UI
             ' showing groups that no longer exist.
             InstanceList.ItemsSource = Nothing
             Dim view As New System.Windows.Data.CollectionViewSource()
+            _instanceView = view
+            AddHandler view.Filter, AddressOf OnInstanceFilter
             view.Source = _instances
             view.GroupDescriptions.Add(
                 New System.Windows.Data.PropertyGroupDescription("LoaderGroupLabel"))
@@ -941,6 +947,28 @@ Namespace Lodestone.UI
         End Sub
 
         ''' <summary>
+        ' ------------------------------------------------------------------
+        ' instance search
+        ' ------------------------------------------------------------------
+
+        Private Sub OnInstanceFilter(sender As Object, e As System.Windows.Data.FilterEventArgs)
+            e.Accepted = InstanceMatches(e.Item)
+        End Sub
+
+        Private Function InstanceMatches(item As Object) As Boolean
+            If TxtInstanceSearch Is Nothing Then Return True
+            Dim query = TxtInstanceSearch.Text.Trim()
+            If String.IsNullOrEmpty(query) Then Return True
+            Dim inst = TryCast(item, GameInstance)
+            If inst Is Nothing Then Return False
+            Dim name = If(inst.DisplayName, inst.Name)
+            Return name.IndexOf(query, StringComparison.OrdinalIgnoreCase) >= 0
+        End Function
+
+        Private Sub OnInstanceSearchChanged(sender As Object, e As TextChangedEventArgs)
+            If _instanceView IsNot Nothing Then _instanceView.View.Refresh()
+        End Sub
+
         ' ------------------------------------------------------------------
         ' self-drawn title bar
         ' ------------------------------------------------------------------
