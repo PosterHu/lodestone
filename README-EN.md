@@ -40,9 +40,12 @@ the executable as an embedded resource.
 
 - Microsoft sign-in (device code → Xbox Live → XSTS → profile). The code is
   copied to the clipboard automatically and the panel offers "open in browser"
-  and "copy code". With no client id configured the page explains that your own
+  and "copy code"; the URL already carries `?otc=<code>`, so the authorise page
+  needs no typing. With no client id configured the page explains that your own
   Azure application id is required and links to how to create one.
-- Offline accounts with generated UUIDs.
+- Offline accounts with generated UUIDs, renameable right on the account page
+  (the settings page's player name follows). The UUID is derived from the name,
+  so the UI shows the old and new UUID and warns about UUID-keyed saves.
 - Authlib-injector external login for skin stations.
 
 Account tokens are stored with DPAPI, so they are per-Windows-user and
@@ -56,11 +59,13 @@ encrypted at rest.
 - Process monitor capturing stdout/stderr, exit code and `crash-reports/`,
   feeding a tiered crash analyser that names the likely cause.
 - Visible failures: before installing or downloading the launcher verifies the
-  game directory exists **and is writable**, and reports the path in Chinese
-  instead of crashing with an unhandled exception. The log page offers copy and
-  save-as. Global handlers cover both the dispatcher and worker threads, so any
-  error is shown and written to `%APPDATA%\Lodestone\crash.log` — the window no
-  longer disappears silently.
+  game directory exists **and is writable**. A rejection is reported with the
+  cause, the exact path, the next click, and a concrete alternative; the
+  settings page marks the directory field in place and offers "use suggested
+  directory" / "open parent folder". The log page offers copy and save-as.
+  Global handlers cover both the dispatcher and worker threads, so any error is
+  shown and written to `%APPDATA%\Lodestone\crash.log` — the window no longer
+  disappears silently.
 - Mod attribution: the analyser also reads each jar's `neoforge.mods.toml` /
   `fabric.mod.json` and class packages, so it names the specific mod rather
   than only the category of failure, and the crash window shows the evidence
@@ -87,6 +92,10 @@ minimise and close; no system title bar).
 - **Launch page**: version cards with search, a large current-version card, a
   full-width launch button, loader badges, quick-entry cards, live log and the
   auto-download-Java switch.
+- **Loader install**: a PCL2-style linked panel — six whole-row entries (Forge /
+  NeoForge / Fabric / Quilt / OptiFine / LiteLoader) with live status
+  (fetching / can add / concrete version / no builds), a per-row version picker,
+  and one 开始下载 button that installs the selection.
 - **Download page**: side categories (vanilla / mod / modpack / loader). The
   vanilla pane follows PCL2's drawer layout — a latest-version card (newest
   release and newest snapshot, each installable in one click) above four

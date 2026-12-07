@@ -124,6 +124,9 @@ Namespace Lodestone.UI
             AddHandler BtnTitleMin.Click, AddressOf OnTitleMinClick
             AddHandler BtnTitleClose.Click, AddressOf OnTitleCloseClick
             AddHandler TxtInstanceSearch.TextChanged, AddressOf OnInstanceSearchChanged
+            AddHandler BtnUseSuggestedRoot.Click, AddressOf OnUseSuggestedRootClick
+            AddHandler BtnOpenParentDir.Click, AddressOf OnOpenParentDirClick
+            AddHandler TxtGameRoot.LostFocus, AddressOf OnGameRootLostFocus
             AddHandler BtnCopyLog.Click, AddressOf OnCopyLogClick
             AddHandler BtnSaveLog.Click, AddressOf OnSaveLogClick
             AddHandler ComboTheme.SelectionChanged, AddressOf OnThemeChanged
@@ -263,6 +266,7 @@ Namespace Lodestone.UI
                 AppendLog("[目录] " & rootProblem.Replace(Environment.NewLine, " "))
                 SetStatus("游戏目录不可用，安装会被拒绝。请在设置里换一个可写目录。")
             End If
+            RefreshRootWarning()
 
             SetStatus("正在扫描已安装版本…")
             ScanInstances()
@@ -3119,18 +3123,19 @@ Namespace Lodestone.UI
         ''' </summary>
         Private Function EnsureGameRoot(ByRef root As String) As String
             If String.IsNullOrWhiteSpace(root) Then
-                Return "游戏目录为空。请在「设置 → 目录与身份」里选择一个目录。"
+                Return "游戏目录为空。" & Environment.NewLine &
+                       "请到「设置 → 目录与身份」里点「浏览…」选一个目录，例如 D:\Minecraft。"
             End If
             Try
                 If Not Directory.Exists(root) Then Directory.CreateDirectory(root)
             Catch ex As UnauthorizedAccessException
-                Return "无法创建游戏目录：" & root & "（拒绝访问）。" & Environment.NewLine &
-                       "请在「设置 → 目录与身份」里换一个可写的目录。"
+                Return DescribeUnwritableRoot(root, "拒绝访问")
             Catch ex As IOException
                 Return "无法创建游戏目录：" & root & "（" & ex.Message & "）。" & Environment.NewLine &
-                       "请检查磁盘空间或换一个目录。"
+                       "请检查磁盘空间，或到「设置 → 目录与身份」换一个目录，例如 D:\Minecraft。"
             Catch ex As Exception
-                Return "无法创建游戏目录：" & root & "（" & ex.Message & "）。"
+                Return "无法创建游戏目录：" & root & "（" & ex.Message & "）。" & Environment.NewLine &
+                       "请到「设置 → 目录与身份」换一个目录。"
             End Try
 
             ' Creating the folder is not enough: a read-only or policy-restricted
@@ -3142,13 +3147,47 @@ Namespace Lodestone.UI
                 IO.File.WriteAllText(probe, "ok")
                 IO.File.Delete(probe)
             Catch ex As UnauthorizedAccessException
-                Return "游戏目录不可写：" & root & "（拒绝访问）。" & Environment.NewLine &
-                       "请在「设置 → 目录与身份」里换一个可写的目录。"
+                Return DescribeUnwritableRoot(root, "目录存在但不可写")
             Catch ex As Exception
-                Return "游戏目录不可写：" & root & "（" & ex.Message & "）。"
+                Return "游戏目录不可写：" & root & "（" & ex.Message & "）。" & Environment.NewLine &
+                       "请到「设置 → 目录与身份」换一个目录，例如 D:\Minecraft。"
             End Try
 
             Return Nothing
+        End Function
+
+        ''' <summary>
+        ''' Explain a rejected directory in terms the user can act on: what failed,
+        ''' the exact path, the concrete next click, and a suggested alternative.
+        ''' A bare "access denied" plus a path leaves people stuck.
+        ''' </summary>
+        Private Shared Function DescribeUnwritableRoot(root As String, reason As String) As String
+            Dim suggestion = SuggestedGameRoot(root)
+            Return "无法使用游戏目录（" & reason & "）：" & Environment.NewLine &
+                   "  " & root & Environment.NewLine & Environment.NewLine &
+                   "怎么办：" & Environment.NewLine &
+                   "  1) 打开「设置 → 目录与身份」，点「浏览…」选一个你自己有写权限的目录；" & Environment.NewLine &
+                   "  2) 或者直接点下面的「用推荐目录」，改成 " & suggestion & "；" & Environment.NewLine &
+                   "  3) 也常见于：OneDrive/受控文件夹访问 把这个目录锁了，或该目录属于别的用户。" & Environment.NewLine &
+                   "改完再点一次安装即可，不需要重启启动器。"
+        End Function
+
+        ''' <summary>
+        ''' A writable-looking default next to the user profile. Chosen over a
+        ''' second location under AppData because AppData is exactly what policy
+        ''' and OneDrive protection tend to block.
+        ''' </summary>
+        Private Shared Function SuggestedGameRoot(currentRoot As String) As String
+            Try
+                Dim drive = "D:"
+                If Not String.IsNullOrEmpty(currentRoot) AndAlso currentRoot.Length >= 2 Then
+                    Dim candidate = Char.ToUpperInvariant(currentRoot(0)) & ":"
+                    If candidate <> "C:" Then drive = candidate
+                End If
+                Return drive & "\Minecraft"
+            Catch
+                Return "D:\Minecraft"
+            End Try
         End Function
 
         ''' <summary>
@@ -3268,6 +3307,59 @@ Namespace Lodestone.UI
 
         Private Sub SetStatus(text As String)
             TxtStatus.Text = If(text, "")
+        End Sub
+
+        ''' <summary>
+        ''' Surface a rejected game directory in the settings pane, right next to the
+        ''' box that owns it, instead of only when an install is attempted.
+        ''' </summary>
+        Private Sub RefreshRootWarning()
+            If PanelRootWarning Is Nothing Then Return
+            Dim root = If(TxtGameRoot.Text, "").Trim()
+            Dim problem = EnsureGameRoot(root)
+            If problem Is Nothing Then
+                PanelRootWarning.Visibility = Visibility.Collapsed
+                Return
+            End If
+            ' Collapse the multi-line explanation to the first line here; the full
+            ' guidance is shown in the dialog when the user actually tries to install.
+            Dim firstLine = problem.Split(Environment.NewLine.ToCharArray())(0)
+            TxtRootWarning.Text = firstLine
+            PanelRootWarning.Visibility = Visibility.Visible
+        End Sub
+
+        Private Sub OnGameRootLostFocus(sender As Object, e As RoutedEventArgs)
+            RefreshRootWarning()
+        End Sub
+
+        Private Sub OnUseSuggestedRootClick(sender As Object, e As RoutedEventArgs)
+            Dim suggested = SuggestedGameRoot(If(TxtGameRoot.Text, "").Trim())
+            TxtGameRoot.Text = suggested
+            _config.GameRoot = suggested
+            _config.Save()
+            RefreshRootWarning()
+            If PanelRootWarning.Visibility = Visibility.Collapsed Then
+                SetStatus("游戏目录已改为 " & suggested & "。")
+            Else
+                SetStatus("推荐目录也不可写，请手动选一个目录。")
+            End If
+        End Sub
+
+        ''' <summary>Open the parent folder so the user can see the permissions.</summary>
+        Private Sub OnOpenParentDirClick(sender As Object, e As RoutedEventArgs)
+            Dim root = If(TxtGameRoot.Text, "").Trim()
+            If root.Length = 0 Then Return
+            Try
+                Dim parent = IO.Path.GetDirectoryName(root)
+                If String.IsNullOrEmpty(parent) Then parent = root
+                If Not IO.Directory.Exists(parent) Then
+                    SetStatus("父目录不存在：" & parent)
+                    Return
+                End If
+                Diagnostics.Process.Start(New Diagnostics.ProcessStartInfo(parent) With {.UseShellExecute = True})
+            Catch ex As Exception
+                SetStatus("无法打开目录：" & ex.Message)
+            End Try
         End Sub
 
         ''' <summary>Copy the whole log; clipboard failures are shown, not ignored.</summary>

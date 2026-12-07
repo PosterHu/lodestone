@@ -2043,6 +2043,31 @@
                                                            Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
                                                            Margin="0,0,0,14" TextWrapping="Wrap" />
 
+                                                <!-- Writability status sits right under the box it
+                                                     describes: "access denied" discovered at install
+                                                     time is too late to be useful. -->
+                                                <Border x:Name="PanelRootWarning"
+                                                        Background="{DynamicResource DangerPaleBrush}"
+                                                        BorderBrush="{DynamicResource DangerBrush}"
+                                                        BorderThickness="1" CornerRadius="6"
+                                                        Padding="10,8" Margin="0,0,0,10"
+                                                        Visibility="Collapsed">
+                                                    <StackPanel>
+                                                        <TextBlock x:Name="TxtRootWarning" Text=""
+                                                                   Foreground="{DynamicResource DangerBrush}"
+                                                                   FontSize="11" TextWrapping="Wrap" />
+                                                        <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
+                                                            <Button x:Name="BtnUseSuggestedRoot" Content="用推荐目录"
+                                                                    Style="{StaticResource PclButton}"
+                                                                    FontSize="11" Padding="10,4" Height="26" />
+                                                            <Button x:Name="BtnOpenParentDir" Content="打开父目录"
+                                                                    Style="{StaticResource PclButton}"
+                                                                    FontSize="11" Padding="10,4" Height="26"
+                                                                    Margin="8,0,0,0" />
+                                                        </StackPanel>
+                                                    </StackPanel>
+                                                </Border>
+
                                                 <TextBlock Text="离线玩家名"
                                                            Style="{StaticResource PclLabel}" />
                                                 <TextBox x:Name="TxtPlayer"

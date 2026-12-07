@@ -24,6 +24,7 @@
     <SolidColorBrush x:Key="TextOnSecondaryBrush" Color="#2C2F33" />
 
     <SolidColorBrush x:Key="DangerBrush" Color="#E5484D" />
+    <SolidColorBrush x:Key="DangerPaleBrush" Color="#FDECEC" />
     <SolidColorBrush x:Key="DangerHoverBrush" Color="#EE5B60" />
     <SolidColorBrush x:Key="DangerPressedBrush" Color="#D23B40" />
 
