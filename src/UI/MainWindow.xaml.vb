@@ -2851,9 +2851,12 @@ Namespace Lodestone.UI
         ' for it. Nothing is installed until 开始下载 is pressed.
         Private _loaderRowKind As LoaderKind = LoaderKind.Vanilla
         Private _loaderPickedBuild As LoaderBuild = Nothing
-        ' True while a row's build query is in flight, so a second click does not
-        ' start a competing request.
-        Private _loaderQuerying As Boolean = False
+        ' Bumped on every row click. A query result whose token is stale is
+        ' dropped, so clicking Forge then Fabric cannot leave Forge's reply
+        ' overwriting Fabric's panel. Replaces a global "querying" lock, which
+        ' made every other row unclickable while one request was in flight (and
+        ' permanently dead if that request never returned).
+        Private _loaderQueryToken As Integer = 0
 
         Private Sub WireLoaderRows()
             AddHandler BtnLoaderRowForge.Click, Sub(s, e) OnLoaderRowClick(LoaderKind.Forge)
@@ -2908,7 +2911,7 @@ Namespace Lodestone.UI
         ''' Clicking the same row again closes the picker instead of re-querying.
         ''' </summary>
         Private Sub OnLoaderRowClick(kind As LoaderKind)
-            If _busy OrElse _loaderQuerying Then Return
+            If _busy Then Return
 
             If _loaderRowKind = kind AndAlso PanelLoaderBuilds.Visibility = Visibility.Visible Then
                 PanelLoaderBuilds.Visibility = Visibility.Collapsed
@@ -2930,7 +2933,8 @@ Namespace Lodestone.UI
                 Return
             End If
 
-            _loaderQuerying = True
+            _loaderQueryToken += 1
+            Dim myToken = _loaderQueryToken
             _loaderRowKind = kind
             SetLoaderState(kind, "获取中……")
             PanelLoaderBuilds.Visibility = Visibility.Collapsed
@@ -2948,7 +2952,10 @@ Namespace Lodestone.UI
                          End Try
 
                          RunOnUi(Sub()
-                                     _loaderQuerying = False
+                                     ' A newer row won the race: this reply is for a
+                                     ' row the user has already left behind.
+                                     If myToken <> _loaderQueryToken Then Return
+
                                      If failure IsNot Nothing Then
                                          SetLoaderState(kind, "查询失败")
                                          TxtLoaderStatus.Text = "查询 " & kind.ToString() & " 失败：" & failure
