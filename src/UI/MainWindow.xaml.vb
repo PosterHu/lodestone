@@ -95,6 +95,9 @@ Namespace Lodestone.UI
         Private _accountStore As AccountStore = Nothing
         Private _accountSession As AccountSession = Nothing
         Private _msRefreshToken As String = ""
+        ' Full device-login URL including ?otc=<code>, captured when the prompt
+        ' arrives so the browser button does not have to re-derive it.
+        Private _deviceBrowserLink As String = ""
         Private _loginCancellation As CancellationTokenSource = Nothing
 
         ' --- external (authlib-injector) login -----------------------------------
@@ -1885,7 +1888,11 @@ Namespace Lodestone.UI
                              ' Show the code before polling, otherwise the user is
                              ' left waiting for something to type.
                              RunOnUi(Sub()
-                                         TxtDeviceUri.Text = prompt.VerificationUri
+                                         ' BrowserLink() prefers Microsoft's
+                                         ' verification_uri_complete and otherwise
+                                         ' appends ?otc=<code> itself.
+                                         _deviceBrowserLink = prompt.BrowserLink()
+                                         TxtDeviceUri.Text = _deviceBrowserLink
                                          TxtDeviceCode.Text = prompt.UserCode
                                          PanelDeviceCode.Visibility = Visibility.Visible
                                          ' Copy immediately: the code expires, and
@@ -1893,7 +1900,7 @@ Namespace Lodestone.UI
                                          ' users get wrong.
                                          Dim copied = CopyDeviceCode(silent:=True)
                                          SetDeviceHint(If(copied,
-                                             "验证码已复制。点「在浏览器中打开」后直接粘贴即可。",
+                                             "验证码已复制。点「在浏览器中打开」即可自动填好。",
                                              "请手动复制验证码，然后点「在浏览器中打开」。"))
                                          SetAccountMessage("请在浏览器中打开上面的地址并输入代码。")
                                      End Sub)
@@ -1990,30 +1997,42 @@ Namespace Lodestone.UI
         End Sub
 
         ''' <summary>
-        ''' Open the device-login page and put the code on the clipboard, because
-        ''' the next thing the page asks for is that code. Opening a browser
-        ''' without it leaves the user typing a 9-character code from a small box.
+        ''' Open the device-login page with the code already embedded (?otc=), so the
+        ''' user authorises without typing anything. Falls back to the clipboard when
+        ''' the browser cannot be launched.
         ''' </summary>
         Private Sub OnOpenDeviceUriClick(sender As Object, e As RoutedEventArgs)
-            Dim uri = If(TxtDeviceUri.Text, "").Trim()
-            If uri.Length = 0 Then
+            Dim targetUrl = _deviceBrowserLink
+            If String.IsNullOrWhiteSpace(targetUrl) Then targetUrl = If(TxtDeviceUri.Text, "").Trim()
+            If targetUrl.Length = 0 Then
                 SetDeviceHint("没有可打开的地址，请重新点击「正版登录」。")
                 Return
             End If
 
             Dim copied = CopyDeviceCode(silent:=True)
             Try
-                Diagnostics.Process.Start(uri)
-                SetDeviceHint(If(copied,
-                    "已在浏览器中打开，验证码已复制 —— 直接粘贴即可。",
-                    "已在浏览器中打开，但复制验证码失败，请手动记下上面的代码。"))
+                OpenUrlInBrowser(targetUrl)
+                SetDeviceHint("已在浏览器中打开 —— 地址里已带验证码，登录后直接授权即可。" &
+                              If(copied, "（验证码同时已复制）", ""))
             Catch ex As Exception
-                ' No default browser, or the shell refused. Say so and leave the
-                ' address selectable rather than failing silently.
+                ' The full address stays selectable in TxtDeviceUri so the user can
+                ' paste it manually; never fail silently.
                 SetDeviceHint("无法自动打开浏览器（" & ex.Message & "）。" &
                               "请手动复制上面的地址到浏览器打开。" &
                               If(copied, "验证码已复制。", ""))
             End Try
+        End Sub
+
+        ''' <summary>
+        ''' Launch a URL with the shell. Process.Start(string) alone leaves
+        ''' UseShellExecute at its .NET Framework default of True, but being explicit
+        ''' keeps this working if the default ever changes and makes the intent clear.
+        ''' </summary>
+        Private Shared Sub OpenUrlInBrowser(url As String)
+            Dim psi As New Diagnostics.ProcessStartInfo(url) With {
+                .UseShellExecute = True
+            }
+            Diagnostics.Process.Start(psi)
         End Sub
 
         Private Sub OnCopyDeviceCodeClick(sender As Object, e As RoutedEventArgs)
