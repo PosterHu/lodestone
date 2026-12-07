@@ -1866,14 +1866,21 @@
                             <Border x:Name="PanelDeviceCode" Background="{DynamicResource CardAltBackgroundBrush}" CornerRadius="8"
                                     Padding="14,12" Margin="0,12,0,0" Visibility="Collapsed">
                                 <StackPanel>
-                                    <TextBlock Text="在浏览器中打开下面的地址，并输入代码"
+                                    <TextBlock Text="授权地址（已带上验证码，点按钮即可）"
                                                Style="{StaticResource PclLabel}" />
                                     <StackPanel Orientation="Horizontal">
+                                        <!-- Star width, not a fixed 360: the ?otc= URL is
+                                             long and must stay fully visible so the user can
+                                             copy it by hand if no browser opens. -->
                                         <TextBox x:Name="TxtDeviceUri" Style="{StaticResource PclTextBox}"
-                                                 Width="360" IsReadOnly="True" />
+                                                 MinWidth="300" IsReadOnly="True"
+                                                 TextWrapping="NoWrap" />
                                         <Button x:Name="BtnOpenDeviceUri" Content="在浏览器中打开"
                                                 Style="{StaticResource PclPrimaryButton}"
                                                 Margin="8,0,0,0" Padding="14,7" FontSize="12" />
+                                        <Button x:Name="BtnCopyDeviceUri" Content="复制地址"
+                                                Style="{StaticResource PclButton}"
+                                                Margin="8,0,0,0" Padding="12,7" FontSize="12" />
                                     </StackPanel>
                                     <TextBlock Text="验证码（已自动复制到剪贴板）"
                                                Style="{StaticResource PclLabel}" Margin="0,12,0,4" />

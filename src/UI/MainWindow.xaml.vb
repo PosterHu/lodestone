@@ -191,6 +191,7 @@ Namespace Lodestone.UI
             AddHandler BtnSignOut.Click, AddressOf OnSignOutClick
             AddHandler BtnOpenDeviceUri.Click, AddressOf OnOpenDeviceUriClick
             AddHandler BtnCopyDeviceCode.Click, AddressOf OnCopyDeviceCodeClick
+            AddHandler BtnCopyDeviceUri.Click, AddressOf OnCopyDeviceUriClick
             AddHandler BtnAzureHelp.Click, AddressOf OnAzureHelpClick
             AddHandler AccountList.SelectionChanged, AddressOf OnAccountListSelected
             AddHandler BtnAccountActivate.Click, AddressOf OnAccountActivateClick
@@ -2149,6 +2150,24 @@ Namespace Lodestone.UI
             If CopyDeviceCode(silent:=False) Then
                 SetDeviceHint("验证码已复制到剪贴板。")
             End If
+        End Sub
+
+        ''' <summary>
+        ''' Copy the whole authorise URL. This is the fallback when no browser can be
+        ''' launched: the user still needs the exact link, otc included.
+        ''' </summary>
+        Private Sub OnCopyDeviceUriClick(sender As Object, e As RoutedEventArgs)
+            Dim targetUrl = If(TxtDeviceUri.Text, "").Trim()
+            If targetUrl.Length = 0 Then
+                SetDeviceHint("还没有授权地址，请重新点击「正版登录」。")
+                Return
+            End If
+            Try
+                Clipboard.SetText(targetUrl)
+                SetDeviceHint("授权地址已复制，可直接粘贴到浏览器打开。")
+            Catch ex As Exception
+                SetDeviceHint("复制失败：" & ex.Message & "。请手动选中地址复制。")
+            End Try
         End Sub
 
         ''' <summary>Copy the device code; returns False and reports when that fails.</summary>

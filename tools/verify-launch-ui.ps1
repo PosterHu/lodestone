@@ -76,6 +76,15 @@ if ($prop) {
     Check "config default is True" ($prop.GetValue($cfg, $null) -eq $true) $prop.GetValue($cfg, $null)
 }
 
+
+# --- task 4: the device panel must offer a copyable address --------------
+foreach ($n in @("TxtDeviceUri", "BtnOpenDeviceUri", "BtnCopyDeviceUri", "BtnCopyDeviceCode", "TxtDeviceCode")) {
+    $c = $w.FindName($n)
+    Check "$n exists" ($c -ne $null) $(if ($c) { $c.GetType().Name } else { "missing" })
+}
+$uriBox = $w.FindName("TxtDeviceUri")
+Check "address box is selectable (read-only, not disabled)" ($uriBox.IsReadOnly -and $uriBox.IsEnabled) "IsReadOnly=$($uriBox.IsReadOnly)"
+
 $w.Close()
 "FAILURES=$fail"
 if ($fail -ne 0) { exit 1 }
