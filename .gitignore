@@ -54,3 +54,7 @@ _probe/
 
 # Build toolchain (Roslyn vbc); re-downloadable, uploaded out of band
 _handoff/lode-toolchain.zip
+
+# Release staging and archive (built per release, not tracked)
+_release/
+Lodestone-*.zip

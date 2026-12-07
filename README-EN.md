@@ -2,6 +2,9 @@
 
 A Minecraft launcher for Windows, written in VB.NET on .NET Framework 4.8.
 
+> **Current version: 0.9.0-beta.1 (beta)** — usable, but bugs are expected.
+> Download: [Releases](https://github.com/PosterHu/lodestone/releases/latest)
+
 Lodestone resolves version manifests, installs vanilla and modded versions,
 manages mods and modpacks, launches the game, and analyses crashes when it
 fails. It ships as a single `Lodestone.exe` — the core library rides inside
