@@ -163,6 +163,12 @@ Namespace Lodestone.UI
             AddHandler TxtModQuery.TextChanged, AddressOf OnModQueryChanged
             AddHandler TxtModQuery.KeyDown, AddressOf OnModQueryKeyDown
             AddHandler DownloadTabs.SelectionChanged, AddressOf OnDownloadTabChanged
+            ' The drawers use a custom template without Expander's header
+            ' ToggleButton, so the toggle is driven here instead.
+            AddHandler ExpanderRelease.PreviewMouseLeftButtonUp, AddressOf OnDrawerHeaderClick
+            AddHandler ExpanderSnapshot.PreviewMouseLeftButtonUp, AddressOf OnDrawerHeaderClick
+            AddHandler ExpanderOld.PreviewMouseLeftButtonUp, AddressOf OnDrawerHeaderClick
+            AddHandler ExpanderApril.PreviewMouseLeftButtonUp, AddressOf OnDrawerHeaderClick
             AddHandler BtnModMore.Click, AddressOf OnModMoreClick
             AddHandler ModList.SelectionChanged, AddressOf OnModSelected
             AddHandler BtnModInstall.Click, AddressOf OnModInstallClick
@@ -2228,6 +2234,34 @@ Namespace Lodestone.UI
                 StartModListing(reset:=True)
             End If
         End Sub
+
+        ''' <summary>
+        ''' Flip a download drawer open/closed. Expander's own header ToggleButton
+        ''' lives in the default template; the PCL2 drawer template replaces that
+        ''' template and therefore has to drive IsExpanded from here.
+        '''
+        ''' Only clicks on the header row toggle: a click inside the expanded body
+        ''' (a version card's 安装 button, a scrolled list) must reach the control
+        ''' it landed on, otherwise the whole panel would collapse whenever the
+        ''' user interacted with its content.
+        ''' </summary>
+        Private Sub OnDrawerHeaderClick(sender As Object, e As System.Windows.Input.MouseButtonEventArgs)
+            Dim exp = TryCast(sender, Expander)
+            If exp Is Nothing Then Return
+
+            If Not IsDrawerHeaderPoint(e.GetPosition(exp)) Then Return
+
+            exp.IsExpanded = Not exp.IsExpanded
+            e.Handled = True
+        End Sub
+
+        ''' <summary>
+        ''' Header band of a drawer in Expander-local coordinates. Split out from the
+        ''' click handler so the rule is testable without a live mouse.
+        ''' </summary>
+        Friend Shared Function IsDrawerHeaderPoint(pos As Point) As Boolean
+            Return pos.Y >= 0 AndAlso pos.Y <= 40
+        End Function
 
         ''' <summary>
         ''' Opening the 模组 tab loads the popular list by itself. Without this the

@@ -495,7 +495,13 @@
 
     <!-- Collapsible drawer used on the download page. The header is a full-width
          row with a chevron; the body is a plain card so nested content keeps the
-         page's rounded look. -->
+         page's rounded look.
+
+         The transparent ToggleButton is not decoration: Expander has no built-in
+         click handling, its default template supplies a header ToggleButton bound
+         to IsExpanded. Omitting it produced a drawer that looked right but did
+         nothing when clicked. Background="Transparent" (not {x:Null}) is what
+         makes the whole row hit-testable. -->
     <Style x:Key="PclDrawer" TargetType="Expander">
         <Setter Property="Template">
             <Setter.Value>
@@ -509,11 +515,12 @@
                                 BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
                                 CornerRadius="8" Padding="14,10">
                             <Grid>
-                                <ContentPresenter ContentSource="Header" VerticalAlignment="Center" />
+                                <ContentPresenter ContentSource="Header" VerticalAlignment="Center"
+                                                  IsHitTestVisible="False" />
                                 <Path x:Name="Chevron" Data="M 0 0 L 5 5 L 10 0"
                                       Stroke="{DynamicResource TextSecondaryBrush}" StrokeThickness="1.5"
                                       HorizontalAlignment="Right" VerticalAlignment="Center"
-                                      RenderTransformOrigin="0.5,0.5">
+                                      RenderTransformOrigin="0.5,0.5" IsHitTestVisible="False">
                                     <Path.RenderTransform>
                                         <RotateTransform Angle="0" />
                                     </Path.RenderTransform>
@@ -532,9 +539,6 @@
                                     <RotateTransform Angle="180" />
                                 </Setter.Value>
                             </Setter>
-                        </Trigger>
-                        <Trigger Property="IsMouseOver" Value="True">
-                            <Setter Property="Cursor" Value="Hand" />
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
