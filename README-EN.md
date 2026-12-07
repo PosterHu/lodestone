@@ -35,7 +35,10 @@ the executable as an embedded resource.
 
 **Accounts**
 
-- Microsoft sign-in (device code → Xbox Live → XSTS → profile).
+- Microsoft sign-in (device code → Xbox Live → XSTS → profile). The code is
+  copied to the clipboard automatically and the panel offers "open in browser"
+  and "copy code". With no client id configured the page explains that your own
+  Azure application id is required and links to how to create one.
 - Offline accounts with generated UUIDs.
 - Authlib-injector external login for skin stations.
 
@@ -49,6 +52,12 @@ encrypted at rest.
   resolution.
 - Process monitor capturing stdout/stderr, exit code and `crash-reports/`,
   feeding a tiered crash analyser that names the likely cause.
+- Visible failures: before installing or downloading the launcher verifies the
+  game directory exists **and is writable**, and reports the path in Chinese
+  instead of crashing with an unhandled exception. The log page offers copy and
+  save-as. Global handlers cover both the dispatcher and worker threads, so any
+  error is shown and written to `%APPDATA%\Lodestone\crash.log` — the window no
+  longer disappears silently.
 - Mod attribution: the analyser also reads each jar's `neoforge.mods.toml` /
   `fabric.mod.json` and class packages, so it names the specific mod rather
   than only the category of failure, and the crash window shows the evidence
@@ -75,8 +84,15 @@ minimise and close; no system title bar).
 - **Launch page**: version cards with search, a large current-version card, a
   full-width launch button, loader badges, quick-entry cards, live log and the
   auto-download-Java switch.
-- **Download page**: vanilla / loader / mod / modpack tabs; mod search results
-  are a card grid.
+- **Download page**: side categories (vanilla / mod / modpack / loader). The
+  vanilla pane follows PCL2's drawer layout — a latest-version card (newest
+  release and newest snapshot, each installable in one click) above four
+  collapsible drawers (Release / Snapshot / Old / April Fools), with only
+  Releases expanded by default; installed versions are greyed with an
+  "installed" badge. The mod pane loads Modrinth's popular list **sorted by
+  downloads** as soon as it opens, with icons, authors and compact counts
+  (1.2M / 340K); typing in the search box switches to relevance ordering and
+  clearing it returns to the popular list.
 - **More page**: entry cards for modpack import, modpack export, mod search,
   About and manual crash-log analysis.
 - **Settings page**: Launch / Directories & Identity / About secondary
