@@ -160,6 +160,8 @@ Namespace Lodestone.UI
             AddHandler BtnOfflineLogin.Click, AddressOf OnOfflineLoginClick
             AddHandler BtnSignOut.Click, AddressOf OnSignOutClick
             AddHandler BtnOpenDeviceUri.Click, AddressOf OnOpenDeviceUriClick
+            AddHandler BtnCopyDeviceCode.Click, AddressOf OnCopyDeviceCodeClick
+            AddHandler BtnAzureHelp.Click, AddressOf OnAzureHelpClick
             AddHandler AccountList.SelectionChanged, AddressOf OnAccountListSelected
             AddHandler BtnAccountActivate.Click, AddressOf OnAccountActivateClick
             AddHandler BtnAccountDelete.Click, AddressOf OnAccountDeleteClick
@@ -1673,8 +1675,12 @@ Namespace Lodestone.UI
             If MicrosoftAuth.HasClientId = False Then
                 ' Refusing here is the whole point: without an id the first
                 ' network call returns an opaque OAuth error that reads like a
-                ' network fault. Tell the user what is actually missing.
-                SetAccountMessage("未配置 Client ID。请在上方填入你的 Azure 应用 ID 并保存后再试；离线登录无需此设置。")
+                ' network fault. Tell the user what is actually missing, and
+                ' offer the page that explains how to create one.
+                SetAccountMessage("未配置 Client ID。请在上方填入你的 Azure 应用 ID 并保存后再试；" &
+                                  "离线登录无需此设置。" & Environment.NewLine &
+                                  "获取方法见 local-secrets/README.txt，或点「如何获取 Client ID」。")
+                BtnAzureHelp.Visibility = Visibility.Visible
                 Return
             End If
 
@@ -1712,6 +1718,13 @@ Namespace Lodestone.UI
                                          TxtDeviceUri.Text = prompt.VerificationUri
                                          TxtDeviceCode.Text = prompt.UserCode
                                          PanelDeviceCode.Visibility = Visibility.Visible
+                                         ' Copy immediately: the code expires, and
+                                         ' retyping it from the screen is the part
+                                         ' users get wrong.
+                                         Dim copied = CopyDeviceCode(silent:=True)
+                                         SetDeviceHint(If(copied,
+                                             "验证码已复制。点「在浏览器中打开」后直接粘贴即可。",
+                                             "请手动复制验证码，然后点「在浏览器中打开」。"))
                                          SetAccountMessage("请在浏览器中打开上面的地址并输入代码。")
                                      End Sub)
 
@@ -1806,13 +1819,77 @@ Namespace Lodestone.UI
             RefreshAccountUi()
         End Sub
 
+        ''' <summary>
+        ''' Open the device-login page and put the code on the clipboard, because
+        ''' the next thing the page asks for is that code. Opening a browser
+        ''' without it leaves the user typing a 9-character code from a small box.
+        ''' </summary>
         Private Sub OnOpenDeviceUriClick(sender As Object, e As RoutedEventArgs)
             Dim uri = If(TxtDeviceUri.Text, "").Trim()
-            If uri.Length = 0 Then Return
+            If uri.Length = 0 Then
+                SetDeviceHint("没有可打开的地址，请重新点击「正版登录」。")
+                Return
+            End If
+
+            Dim copied = CopyDeviceCode(silent:=True)
             Try
                 Diagnostics.Process.Start(uri)
+                SetDeviceHint(If(copied,
+                    "已在浏览器中打开，验证码已复制 —— 直接粘贴即可。",
+                    "已在浏览器中打开，但复制验证码失败，请手动记下上面的代码。"))
             Catch ex As Exception
-                SetAccountMessage("无法打开浏览器，请手动复制地址：" & uri)
+                ' No default browser, or the shell refused. Say so and leave the
+                ' address selectable rather than failing silently.
+                SetDeviceHint("无法自动打开浏览器（" & ex.Message & "）。" &
+                              "请手动复制上面的地址到浏览器打开。" &
+                              If(copied, "验证码已复制。", ""))
+            End Try
+        End Sub
+
+        Private Sub OnCopyDeviceCodeClick(sender As Object, e As RoutedEventArgs)
+            If CopyDeviceCode(silent:=False) Then
+                SetDeviceHint("验证码已复制到剪贴板。")
+            End If
+        End Sub
+
+        ''' <summary>Copy the device code; returns False and reports when that fails.</summary>
+        Private Function CopyDeviceCode(silent As Boolean) As Boolean
+            Dim code = If(TxtDeviceCode.Text, "").Trim()
+            If code.Length = 0 Then
+                If Not silent Then SetDeviceHint("还没有验证码，请重新点击「正版登录」。")
+                Return False
+            End If
+            Try
+                Clipboard.SetText(code)
+                Return True
+            Catch ex As Exception
+                If Not silent Then SetDeviceHint("复制失败：" & ex.Message)
+                Return False
+            End Try
+        End Function
+
+        Private Sub SetDeviceHint(message As String)
+            If TxtDeviceHint IsNot Nothing Then TxtDeviceHint.Text = If(message, "")
+        End Sub
+
+        ''' <summary>
+        ''' Azure app registration page, plus the local instructions. Users who
+        ''' have never made an app id do not know what "Azure 应用 ID" means, so
+        ''' the hint has to name the concrete page and the local file.
+        ''' </summary>
+        Private Sub OnAzureHelpClick(sender As Object, e As RoutedEventArgs)
+            Const PortalUrl As String = "https://portal.azure.com/#view/Microsoft_AAD_RegisteredApps/ApplicationsListBlade"
+            Try
+                Diagnostics.Process.Start(PortalUrl)
+                SetAccountMessage("已打开 Azure 应用注册页面：" & Environment.NewLine &
+                                  "1) 新建注册 → 支持账户类型选「个人 Microsoft 账户」；" & Environment.NewLine &
+                                  "2) 在「认证」里启用「允许公共客户端流」；" & Environment.NewLine &
+                                  "3) 把「应用程序(客户端) ID」填到上方的输入框并保存。" & Environment.NewLine &
+                                  "本地也有一份说明：local-secrets/README.txt")
+            Catch ex As Exception
+                SetAccountMessage("无法打开浏览器（" & ex.Message & "）。请手动访问：" &
+                                  Environment.NewLine & PortalUrl & Environment.NewLine &
+                                  "详细步骤见 local-secrets/README.txt")
             End Try
         End Sub
 
