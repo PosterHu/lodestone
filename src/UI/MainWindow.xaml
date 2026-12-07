@@ -344,6 +344,51 @@
             </Setter>
         </Style>
 
+    <!-- One Minecraft version card, shared by every download drawer. -->
+    <DataTemplate x:Key="VersionCardTemplate">
+        <Border Width="186" MinHeight="84"
+                Background="{DynamicResource CardBackgroundBrush}"
+                BorderBrush="{DynamicResource CardBorderBrush}"
+                BorderThickness="1" CornerRadius="8"
+                Padding="10,8" Margin="0,0,8,8"
+                Opacity="{Binding CardOpacity}">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="Auto" />
+                    <RowDefinition Height="*" />
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{Binding Id}" FontSize="14" FontWeight="SemiBold"
+                           Foreground="{DynamicResource TextPrimaryBrush}"
+                           TextTrimming="CharacterEllipsis" />
+                <Border Grid.Column="1" CornerRadius="3" Padding="5,1"
+                        Background="{DynamicResource BadgeVanillaBrush}"
+                        Margin="6,0,0,0" VerticalAlignment="Center">
+                    <TextBlock Text="{Binding VersionType}" FontSize="10"
+                               Foreground="{DynamicResource BadgeVanillaTextBrush}" />
+                </Border>
+                <TextBlock Grid.Row="1" Text="{Binding ReleaseDate}" FontSize="10"
+                           Margin="0,4,0,0" Foreground="{DynamicResource TextMutedBrush}" />
+                <StackPanel Grid.Row="2" Orientation="Horizontal"
+                            VerticalAlignment="Bottom" Margin="0,6,0,0">
+                    <TextBlock Text="已安装" FontSize="10"
+                               Foreground="{DynamicResource AccentBrush}"
+                               Visibility="{Binding InstalledVisibility}" />
+                    <Button Content="安装" Tag="{Binding}"
+                            Style="{StaticResource PclPrimaryButton}"
+                            FontSize="11" Padding="10,4" Height="26"
+                            HorizontalAlignment="Right" Margin="8,0,0,0"
+                            Click="VersionCardInstall_Click" />
+                </StackPanel>
+            </Grid>
+        </Border>
+    </DataTemplate>
+
+
         </ResourceDictionary>
     </Window.Resources>
 
@@ -1009,12 +1054,57 @@
                                  rather than on the launch page, which is now only
                                  the drawer and one launch button. -->
                             <TabItem Header="原版" Style="{StaticResource PclSideTabItem}">
-                                <StackPanel Background="{DynamicResource WindowBackgroundBrush}" Margin="14,14">
-                                    <TextBlock Text="安装一个纯原版版本（不带任何加载器）。"
-                                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                <ScrollViewer Background="{DynamicResource WindowBackgroundBrush}"
+                                              VerticalScrollBarVisibility="Auto">
+                                <StackPanel Margin="14,14">
+                                    <!-- Latest-version cards, mirroring PCL2's 最新版本 block:
+                                         one line for the newest release, one for the
+                                         newest snapshot. -->
+                                    <TextBlock Text="最新版本" Foreground="{DynamicResource TextSecondaryBrush}"
+                                               FontSize="12" FontWeight="SemiBold" />
+                                    <Border Style="{StaticResource PclCard}" Padding="12,10" Margin="0,8,0,0">
                                         <StackPanel>
-                                            <TextBlock Text="版本" Style="{StaticResource PclLabel}" />
+                                            <StackPanel x:Name="PanelLatestRelease" Orientation="Horizontal">
+                                                <Border Width="26" Height="26" CornerRadius="4"
+                                                        Background="{DynamicResource CardAltBackgroundBrush}"
+                                                        Margin="0,0,10,0" VerticalAlignment="Center" />
+                                                <StackPanel>
+                                                    <TextBlock x:Name="TxtLatestRelease" Text="—"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                                               FontSize="14" FontWeight="SemiBold" />
+                                                    <TextBlock x:Name="TxtLatestReleaseDate" Text=""
+                                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="10" />
+                                                </StackPanel>
+                                                <Button x:Name="BtnInstallLatestRelease" Content="安装"
+                                                        Style="{StaticResource PclPrimaryButton}"
+                                                        FontSize="11" Padding="10,4" Height="26"
+                                                        Margin="14,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                            <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,8" />
+                                            <StackPanel x:Name="PanelLatestSnapshot" Orientation="Horizontal">
+                                                <Border Width="26" Height="26" CornerRadius="4"
+                                                        Background="{DynamicResource CardAltBackgroundBrush}"
+                                                        Margin="0,0,10,0" VerticalAlignment="Center" />
+                                                <StackPanel>
+                                                    <TextBlock x:Name="TxtLatestSnapshot" Text="—"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                                               FontSize="14" FontWeight="SemiBold" />
+                                                    <TextBlock x:Name="TxtLatestSnapshotDate" Text=""
+                                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="10" />
+                                                </StackPanel>
+                                                <Button x:Name="BtnInstallLatestSnapshot" Content="安装"
+                                                        Style="{StaticResource PclButton}"
+                                                        FontSize="11" Padding="10,4" Height="26"
+                                                        Margin="14,0,0,0" VerticalAlignment="Center" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <!-- Manual picker kept from the previous layout: the drawers
+                                         are for browsing, this is for jumping straight to an id. -->
+                                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
+                                        <StackPanel>
+                                            <TextBlock Text="指定版本" Style="{StaticResource PclLabel}" />
                                             <ComboBox x:Name="VersionCombo" Width="240"
                                                       Style="{StaticResource PclComboBox}"
                                                       ItemContainerStyle="{StaticResource PclComboBoxItem}">
@@ -1044,70 +1134,92 @@
                                                 VerticalAlignment="Bottom"
                                                 Margin="10,0,0,0" Padding="14,9" FontSize="13" />
                                     </StackPanel>
-                                    <!-- PCL2-style version card grid. Each card shows
-                                         version, type badge and release date; installed
-                                         versions are greyed with an 已安装 badge. -->
-                                    <ScrollViewer MaxHeight="260" VerticalScrollBarVisibility="Auto"
-                                                  Margin="0,14,0,0">
-                                        <ItemsControl x:Name="VersionCards">
-                                            <ItemsControl.ItemsPanel>
-                                                <ItemsPanelTemplate>
-                                                    <WrapPanel Orientation="Horizontal" />
-                                                </ItemsPanelTemplate>
-                                            </ItemsControl.ItemsPanel>
-                                            <ItemsControl.ItemTemplate>
-                                                <DataTemplate>
-                                                    <Border Width="190" MinHeight="86"
-                                                            Background="{DynamicResource CardBackgroundBrush}"
-                                                            BorderBrush="{DynamicResource CardBorderBrush}"
-                                                            BorderThickness="1" CornerRadius="8"
-                                                            Padding="10,8" Margin="0,0,8,8"
-                                                            Opacity="{Binding CardOpacity}">
-                                                        <Grid>
-                                                            <Grid.RowDefinitions>
-                                                                <RowDefinition Height="Auto" />
-                                                                <RowDefinition Height="Auto" />
-                                                                <RowDefinition Height="*" />
-                                                            </Grid.RowDefinitions>
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="*" />
-                                                                <ColumnDefinition Width="Auto" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <TextBlock Text="{Binding Id}" FontSize="14"
-                                                                       FontWeight="SemiBold"
-                                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                                       TextTrimming="CharacterEllipsis" />
-                                                            <Border Grid.Column="1" CornerRadius="3" Padding="5,1"
-                                                                    Background="{DynamicResource BadgeVanillaBrush}"
-                                                                    Margin="6,0,0,0" VerticalAlignment="Center">
-                                                                <TextBlock Text="{Binding VersionType}" FontSize="10"
-                                                                           Foreground="{DynamicResource BadgeVanillaTextBrush}" />
-                                                            </Border>
-                                                            <TextBlock Grid.Row="1" Text="{Binding ReleaseDate}"
-                                                                       FontSize="10" Margin="0,4,0,0"
-                                                                       Foreground="{DynamicResource TextMutedBrush}" />
-                                                            <StackPanel Grid.Row="2" Orientation="Horizontal"
-                                                                        VerticalAlignment="Bottom" Margin="0,6,0,0">
-                                                                <TextBlock Text="已安装" FontSize="10"
-                                                                           Foreground="{DynamicResource AccentBrush}"
-                                                                           Visibility="{Binding InstalledVisibility}" />
-                                                                <Button Content="安装" Tag="{Binding}"
-                                                                        Style="{StaticResource PclPrimaryButton}"
-                                                                        FontSize="11" Padding="10,4" Height="26"
-                                                                        HorizontalAlignment="Right"
-                                                                        Margin="8,0,0,0" Click="VersionCardInstall_Click" />
-                                                            </StackPanel>
-                                                        </Grid>
-                                                    </Border>
-                                                </DataTemplate>
-                                            </ItemsControl.ItemTemplate>
-                                        </ItemsControl>
-                                    </ScrollViewer>
+
+                                    <!-- Collapsible drawers, one per version category.
+                                         Releases start open; the rest stay collapsed so
+                                         the page is not a wall of ids. -->
+                                    <Expander x:Name="ExpanderRelease" IsExpanded="True"
+                                              Margin="0,14,0,0" Style="{StaticResource PclDrawer}">
+                                        <Expander.Header>
+                                            <TextBlock x:Name="TxtDrawerRelease" Text="正式版"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       FontSize="13" FontWeight="SemiBold" />
+                                        </Expander.Header>
+                                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto"
+                                                      Margin="0,8,0,0">
+                                            <ItemsControl x:Name="CardsRelease" ItemTemplate="{StaticResource VersionCardTemplate}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel Orientation="Horizontal" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Expander>
+
+                                    <Expander x:Name="ExpanderSnapshot" IsExpanded="False"
+                                              Margin="0,8,0,0" Style="{StaticResource PclDrawer}">
+                                        <Expander.Header>
+                                            <TextBlock x:Name="TxtDrawerSnapshot" Text="预览版"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       FontSize="13" FontWeight="SemiBold" />
+                                        </Expander.Header>
+                                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto"
+                                                      Margin="0,8,0,0">
+                                            <ItemsControl x:Name="CardsSnapshot" ItemTemplate="{StaticResource VersionCardTemplate}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel Orientation="Horizontal" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Expander>
+
+                                    <Expander x:Name="ExpanderOld" IsExpanded="False"
+                                              Margin="0,8,0,0" Style="{StaticResource PclDrawer}">
+                                        <Expander.Header>
+                                            <TextBlock x:Name="TxtDrawerOld" Text="远古版"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       FontSize="13" FontWeight="SemiBold" />
+                                        </Expander.Header>
+                                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto"
+                                                      Margin="0,8,0,0">
+                                            <ItemsControl x:Name="CardsOld" ItemTemplate="{StaticResource VersionCardTemplate}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel Orientation="Horizontal" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Expander>
+
+                                    <Expander x:Name="ExpanderApril" IsExpanded="False"
+                                              Margin="0,8,0,0" Style="{StaticResource PclDrawer}">
+                                        <Expander.Header>
+                                            <TextBlock x:Name="TxtDrawerApril" Text="愚人节版"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       FontSize="13" FontWeight="SemiBold" />
+                                        </Expander.Header>
+                                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto"
+                                                      Margin="0,8,0,0">
+                                            <ItemsControl x:Name="CardsApril" ItemTemplate="{StaticResource VersionCardTemplate}">
+                                                <ItemsControl.ItemsPanel>
+                                                    <ItemsPanelTemplate>
+                                                        <WrapPanel Orientation="Horizontal" />
+                                                    </ItemsPanelTemplate>
+                                                </ItemsControl.ItemsPanel>
+                                            </ItemsControl>
+                                        </ScrollViewer>
+                                    </Expander>
+
                                     <TextBlock x:Name="TxtVanillaHint"
                                                Text="正在加载版本列表…"
                                                Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
                                                Margin="0,12,0,0" TextWrapping="Wrap" />
                                 </StackPanel>
+                                </ScrollViewer>
                             </TabItem>
 
                             <TabItem Header="模组" Style="{StaticResource PclSideTabItem}">

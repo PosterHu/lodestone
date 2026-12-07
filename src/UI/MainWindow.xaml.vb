@@ -62,6 +62,9 @@ Namespace Lodestone.UI
         ' without rescanning the disk on every keystroke.
         Private _instanceView As System.Windows.Data.CollectionViewSource = Nothing
         Private _manifest As VersionManifest = Nothing
+        ' Newest release / snapshot from the manifest, shown in the 最新版本 card.
+        Private _latestRelease As Lodestone.Versioning.VersionSummary = Nothing
+        Private _latestSnapshot As Lodestone.Versioning.VersionSummary = Nothing
         Private _launcher As LaunchService = Nothing
         Private _busy As Boolean = False
         Private _cancelSource As CancellationTokenSource = Nothing
@@ -144,6 +147,8 @@ Namespace Lodestone.UI
             AddHandler BtnRenameInstance.Click, AddressOf OnRenameInstanceClick
             AddHandler BtnDeleteInstance.Click, AddressOf OnDeleteInstanceClick
             AddHandler BtnInstall.Click, AddressOf OnInstallClick
+            AddHandler BtnInstallLatestRelease.Click, AddressOf OnInstallLatestReleaseClick
+            AddHandler BtnInstallLatestSnapshot.Click, AddressOf OnInstallLatestSnapshotClick
             AddHandler BtnLaunch.Click, AddressOf OnLaunchClick
             AddHandler BtnStop.Click, AddressOf OnStopClick
             AddHandler BtnApply.Click, AddressOf OnApplySettingsClick
@@ -680,7 +685,7 @@ Namespace Lodestone.UI
                     Return
                 End If
                 _manifest = m
-                Dim releases = m.Releases()
+                Dim all = m.Versions
                 ' Mark versions already present under the game root. Matching is
                 ' by exact VersionId from the instance list, so snapshots and
                 ' custom loader names keep their own identity.
@@ -690,29 +695,173 @@ Namespace Lodestone.UI
                         If Not String.IsNullOrEmpty(inst.VersionId) Then installed.Add(inst.VersionId)
                     Next
                 End If
-                Dim choices As New List(Of VersionChoice)()
-                For Each rel In releases
-                    Dim isInstalled = installed.Contains(rel.Id)
-                    choices.Add(New VersionChoice With {
-                        .Summary = rel,
-                        .Id = rel.Id,
-                        .InstalledVisibility = If(isInstalled, Visibility.Visible, Visibility.Collapsed),
-                        .IsInstalled = isInstalled,
-                        .VersionType = rel.Type,
-                        .ReleaseTime = If(rel.ReleaseTime, ""),
-                        .ReleaseDate = FormatReleaseDate(rel.ReleaseTime),
-                        .CardOpacity = If(isInstalled, 0.55, 1.0)
-                    })
+
+                Dim choiceOf As Func(Of VersionSummary, VersionChoice) =
+                    Function(rel)
+                        Dim isInstalled = installed.Contains(rel.Id)
+                        Return New VersionChoice With {
+                            .Summary = rel,
+                            .Id = rel.Id,
+                            .InstalledVisibility = If(isInstalled, Visibility.Visible, Visibility.Collapsed),
+                            .IsInstalled = isInstalled,
+                            .VersionType = rel.Type,
+                            .ReleaseTime = If(rel.ReleaseTime, ""),
+                            .ReleaseDate = FormatReleaseDate(rel.ReleaseTime),
+                            .CardOpacity = If(isInstalled, 0.55, 1.0)
+                        }
+                    End Function
+
+                ' Bucket by Mojang's Type field: release / snapshot / old_beta /
+                ' old_alpha / april_fools. Anything unrecognised falls into 远古版
+                ' so no version disappears from the page.
+                Dim releases As New List(Of VersionChoice)()
+                Dim snapshots As New List(Of VersionChoice)()
+                Dim olds As New List(Of VersionChoice)()
+                Dim april As New List(Of VersionChoice)()
+                For Each rel In all
+                    Dim t = If(rel.Type, "").Trim().ToLowerInvariant()
+                    Select Case t
+                        Case "release"
+                            releases.Add(choiceOf(rel))
+                        Case "snapshot"
+                            snapshots.Add(choiceOf(rel))
+                        Case "april_fools", "aprilfools"
+                            april.Add(choiceOf(rel))
+                        Case Else
+                            olds.Add(choiceOf(rel))
+                    End Select
                 Next
+
+                ' The newest entry of each bucket seeds the 最新版本 card. The
+                ' manifest is already ordered newest-first, so the first match is
+                ' the newest; comparing dates as well makes that explicit.
+                Dim latestRelease As Lodestone.Versioning.VersionSummary = Nothing
+                Dim latestSnapshot As Lodestone.Versioning.VersionSummary = Nothing
+                For Each v In all
+                    If String.Equals(v.Type, "release", StringComparison.OrdinalIgnoreCase) Then
+                        If latestRelease Is Nothing OrElse String.CompareOrdinal(If(v.ReleaseTime, ""), If(latestRelease.ReleaseTime, "")) > 0 Then
+                            latestRelease = v
+                        End If
+                    ElseIf String.Equals(v.Type, "snapshot", StringComparison.OrdinalIgnoreCase) Then
+                        If latestSnapshot Is Nothing OrElse String.CompareOrdinal(If(v.ReleaseTime, ""), If(latestSnapshot.ReleaseTime, "")) > 0 Then
+                            latestSnapshot = v
+                        End If
+                    End If
+                Next
+
+                ' The combo lists every bucket in order; the drawers hold the cards.
+                Dim comboItems As New List(Of VersionChoice)()
+                comboItems.AddRange(releases)
+                comboItems.AddRange(snapshots)
+                comboItems.AddRange(olds)
+                comboItems.AddRange(april)
+
                 RunOnUi(Sub()
-                            VersionCombo.ItemsSource = choices
-                            VersionCards.ItemsSource = choices
-                            If choices.Count > 0 Then VersionCombo.SelectedIndex = 0
+                            VersionCombo.ItemsSource = comboItems
+                            CardsRelease.ItemsSource = releases
+                            CardsSnapshot.ItemsSource = snapshots
+                            CardsOld.ItemsSource = olds
+                            CardsApril.ItemsSource = april
+                            If VersionCombo.Items.Count > 0 Then VersionCombo.SelectedIndex = 0
+
+                            TxtDrawerRelease.Text = "正式版（" & releases.Count & "）"
+                            TxtDrawerSnapshot.Text = "预览版（" & snapshots.Count & "）"
+                            TxtDrawerOld.Text = "远古版（" & olds.Count & "）"
+                            TxtDrawerApril.Text = "愚人节版（" & april.Count & "）"
+
+                            _latestRelease = latestRelease
+                            _latestSnapshot = latestSnapshot
+                            FillLatestCards()
+
+                            TxtVanillaHint.Text = "共 " & all.Count & " 个版本。" &
+                                "点抽屉里的「安装」即可开始下载。"
                             SetStatus("就绪")
                         End Sub)
             Catch ex As Exception
                 RunOnUi(Sub() SetStatus("获取版本列表失败：" & ex.Message))
             End Try
+        End Sub
+
+        ''' <summary>Fill the 最新版本 card and enable its install buttons.</summary>
+        Private Sub FillLatestCards()
+            If _latestRelease IsNot Nothing Then
+                TxtLatestRelease.Text = _latestRelease.Id & "  ·  最新正式版"
+                TxtLatestReleaseDate.Text = "发布于 " & FormatReleaseDate(_latestRelease.ReleaseTime)
+                BtnInstallLatestRelease.IsEnabled = True
+                PanelLatestRelease.Opacity = 1.0
+            Else
+                TxtLatestRelease.Text = "无法获取正式版"
+                BtnInstallLatestRelease.IsEnabled = False
+                PanelLatestRelease.Opacity = 0.5
+            End If
+
+            If _latestSnapshot IsNot Nothing Then
+                TxtLatestSnapshot.Text = _latestSnapshot.Id & "  ·  最新预览版"
+                TxtLatestSnapshotDate.Text = "发布于 " & FormatReleaseDate(_latestSnapshot.ReleaseTime)
+                BtnInstallLatestSnapshot.IsEnabled = True
+                PanelLatestSnapshot.Opacity = 1.0
+            Else
+                TxtLatestSnapshot.Text = "无预览版"
+                BtnInstallLatestSnapshot.IsEnabled = False
+                PanelLatestSnapshot.Opacity = 0.5
+            End If
+        End Sub
+
+        ''' <summary>Install a specific manifest version without touching the combo.</summary>
+        Private Sub InstallVersionNow(summary As Lodestone.Versioning.VersionSummary)
+            If summary Is Nothing OrElse _busy Then Return
+            CaptureSettingsFromUi()
+            If Not RequireWritableGameRoot() Then Return
+            Dim root = _config.GameRoot
+            Dim versionId = summary.Id
+
+            BeginWork()
+            _cancelSource = New CancellationTokenSource()
+            Dim token = _cancelSource.Token
+
+            Task.Run(Sub()
+                         Try
+                             Dim layout As New GameLayout(root)
+                             Dim bootstrap As New VersionBootstrap(layout)
+
+                             Report(2, "获取版本描述 " & versionId)
+                             Dim jsonPath = bootstrap.EnsureVersionJson(versionId, token,
+                                 Sub(p, msg) Report(p * 0.2, msg))
+                             If String.IsNullOrEmpty(jsonPath) Then
+                                 FinishWork("无法获取该版本的描述文件，安装中止。")
+                                 Return
+                             End If
+
+                             Dim installer As New VanillaInstaller(layout)
+                             Dim installReport = installer.Install(versionId, token,
+                                                                   Sub(p, msg) Report(20 + p * 0.8, msg))
+                             If installReport Is Nothing OrElse Not installReport.Success Then
+                                 Dim why = If(installReport Is Nothing, "未知原因", installReport.Message)
+                                 FinishWork("安装未完成：" & why)
+                                 Return
+                             End If
+
+                             RunOnUi(Sub()
+                                         ScanInstances()
+                                         Dim found = _instances.Find(Function(x) String.Equals(x.Name, versionId, StringComparison.OrdinalIgnoreCase))
+                                         If found IsNot Nothing Then InstanceList.SelectedItem = found
+                                     End Sub)
+                             FinishWork("安装完成：" & versionId & "（库 " & installReport.LibraryCount &
+                                        "，资源 " & installReport.AssetCount & "）")
+                         Catch ex As OperationCanceledException
+                             FinishWork("安装已取消。")
+                         Catch ex As Exception
+                             ReportFailure("安装失败", ex, root)
+                         End Try
+                     End Sub)
+        End Sub
+
+        Private Sub OnInstallLatestReleaseClick(sender As Object, e As RoutedEventArgs)
+            InstallVersionNow(_latestRelease)
+        End Sub
+
+        Private Sub OnInstallLatestSnapshotClick(sender As Object, e As RoutedEventArgs)
+            InstallVersionNow(_latestSnapshot)
         End Sub
 
         ' ------------------------------------------------------------------
