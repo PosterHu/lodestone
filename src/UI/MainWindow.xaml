@@ -1410,47 +1410,182 @@
                             </TabItem>
 
                             <TabItem Header="加载器" Style="{StaticResource PclSideTabItem}">
-                                <StackPanel Background="{DynamicResource WindowBackgroundBrush}" Margin="14,14">
-                                    <TextBlock Text="为已安装的原版版本添加 Forge / NeoForge / Fabric / Quilt。"
-                                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" TextWrapping="Wrap" />
-                                    <TextBlock Text="加载器只覆盖原版版本，所以请先装好对应的原版。"
-                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,4,0,0"
-                                               TextWrapping="Wrap" />
+                                <ScrollViewer Background="{DynamicResource WindowBackgroundBrush}"
+                                              VerticalScrollBarVisibility="Auto">
+                                <StackPanel Margin="14,14">
+                                    <!-- PCL2-style linked install panel: one row per
+                                         loader, live status text, and a single
+                                         开始下载 button that installs the selection. -->
+                                    <TextBlock Text="安装加载器" Foreground="{DynamicResource TextSecondaryBrush}"
+                                               FontSize="12" FontWeight="SemiBold" />
+                                    <TextBlock Text="加载器覆盖在原版之上。若该原版还没装，会先自动装好原版。"
+                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
+                                               Margin="0,4,0,14" TextWrapping="Wrap" />
 
-                                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                                        <StackPanel>
-                                            <TextBlock Text="Minecraft 版本" Style="{StaticResource PclLabel}" />
-                                            <TextBox x:Name="TxtLoaderMc" Style="{StaticResource PclTextBox}"
-                                                     Width="150" />
-                                        </StackPanel>
-                                        <StackPanel Margin="12,0,0,0">
-                                            <TextBlock Text="加载器" Style="{StaticResource PclLabel}" />
-                                            <ComboBox x:Name="LoaderKindCombo" Width="150"
-                                                      Style="{StaticResource PclComboBox}"
-                                                      ItemContainerStyle="{StaticResource PclComboBoxItem}" />
-                                        </StackPanel>
-                                        <Button x:Name="BtnLoaderQuery" Content="查询版本"
-                                                Style="{StaticResource PclButton}"
-                                                VerticalAlignment="Bottom" Padding="14,8" />
-                                    </StackPanel>
+                                    <!-- version input row -->
+                                    <Border Style="{StaticResource PclCard}" Padding="12,10">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Minecraft" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       FontSize="12" Margin="0,0,12,0" />
+                                            <TextBox x:Name="TxtLoaderMc" Grid.Column="1"
+                                                     Style="{StaticResource PclTextBox}"
+                                                     FontSize="14" Padding="10,8" />
+                                        </Grid>
+                                    </Border>
 
-                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
+                                    <!-- loader rows: each button fills the row -->
+                                    <Button x:Name="BtnLoaderRowForge" Style="{StaticResource PclLoaderRow}"
+                                            Margin="0,12,0,8">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Forge" FontSize="13"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock x:Name="TxtLoaderStateForge" Grid.Column="1" Text="可以添加"
+                                                       FontSize="12" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                            <TextBlock Grid.Column="2" Text="›" FontSize="16"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+
+                                    <Button x:Name="BtnLoaderRowNeoForge" Style="{StaticResource PclLoaderRow}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="NeoForge" FontSize="13"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock x:Name="TxtLoaderStateNeoForge" Grid.Column="1" Text="可以添加"
+                                                       FontSize="12" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                            <TextBlock Grid.Column="2" Text="›" FontSize="16"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+
+                                    <Button x:Name="BtnLoaderRowFabric" Style="{StaticResource PclLoaderRow}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Fabric" FontSize="13"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock x:Name="TxtLoaderStateFabric" Grid.Column="1" Text="可以添加"
+                                                       FontSize="12" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                            <TextBlock Grid.Column="2" Text="›" FontSize="16"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+
+                                    <Button x:Name="BtnLoaderRowQuilt" Style="{StaticResource PclLoaderRow}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="Quilt" FontSize="13"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock x:Name="TxtLoaderStateQuilt" Grid.Column="1" Text="可以添加"
+                                                       FontSize="12" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                            <TextBlock Grid.Column="2" Text="›" FontSize="16"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+
+                                    <Button x:Name="BtnLoaderRowOptiFine" Style="{StaticResource PclLoaderRow}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="OptiFine" FontSize="13"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock x:Name="TxtLoaderStateOptiFine" Grid.Column="1" Text="可以添加"
+                                                       FontSize="12" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                            <TextBlock Grid.Column="2" Text="›" FontSize="16"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+
+                                    <Button x:Name="BtnLoaderRowLiteLoader" Style="{StaticResource PclLoaderRow}">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Text="LiteLoader" FontSize="13"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock x:Name="TxtLoaderStateLiteLoader" Grid.Column="1" Text="可以添加"
+                                                       FontSize="12" VerticalAlignment="Center"
+                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                            <TextBlock Grid.Column="2" Text="›" FontSize="16"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Button>
+
+                                    <!-- expanded version picker for the clicked loader -->
+                                    <Border x:Name="PanelLoaderBuilds" Style="{StaticResource PclCard}"
+                                            Margin="0,4,0,0" Visibility="Collapsed">
                                         <StackPanel>
-                                            <TextBlock Text="加载器版本" Style="{StaticResource PclLabel}" />
-                                            <ComboBox x:Name="LoaderBuildCombo" Width="230"
+                                            <TextBlock x:Name="TxtLoaderBuildTitle" Text="选择版本"
+                                                       Style="{StaticResource PclLabel}" />
+                                            <ComboBox x:Name="LoaderBuildCombo" Height="32"
                                                       Style="{StaticResource PclComboBox}"
                                                       ItemContainerStyle="{StaticResource PclComboBoxItem}"
                                                       DisplayMemberPath="LoaderVersion" />
+                                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                                <Button x:Name="BtnLoaderPick" Content="使用此版本"
+                                                        Style="{StaticResource PclPrimaryButton}"
+                                                        FontSize="12" Padding="14,7" />
+                                                <Button x:Name="BtnLoaderClear" Content="清除选择"
+                                                        Style="{StaticResource PclButton}"
+                                                        FontSize="12" Padding="12,7" Margin="8,0,0,0" />
+                                            </StackPanel>
                                         </StackPanel>
-                                        <Button x:Name="BtnLoaderInstall" Content="安装加载器"
-                                                Style="{StaticResource PclPrimaryButton}"
-                                                VerticalAlignment="Bottom" Padding="16,9" FontSize="13"
-                                                Margin="10,0,0,0" />
-                                    </StackPanel>
+                                    </Border>
 
-                                    <TextBlock x:Name="TxtLoaderStatus" Text="" Foreground="{DynamicResource TextSecondaryBrush}"
+                                    <TextBlock x:Name="TxtLoaderStatus" Text=""
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
                                                FontSize="11" Margin="0,12,0,0" TextWrapping="Wrap" />
+
+                                    <Button x:Name="BtnLoaderInstall" Content="开始下载"
+                                            Style="{StaticResource PclPrimaryButton}"
+                                            HorizontalAlignment="Center" Width="200" Height="44"
+                                            FontSize="15" Margin="0,16,0,0" />
+
+                                    <!-- Kept so existing handlers and any outside
+                                         automation still find the old names. -->
+                                    <ComboBox x:Name="LoaderKindCombo" Width="0" Height="0" Opacity="0"
+                                              IsHitTestVisible="False" />
+                                    <Button x:Name="BtnLoaderQuery" Width="0" Height="0" Opacity="0"
+                                            IsHitTestVisible="False" Content="查询版本" />
                                 </StackPanel>
+                                </ScrollViewer>
                             </TabItem>
                         </TabControl>
 

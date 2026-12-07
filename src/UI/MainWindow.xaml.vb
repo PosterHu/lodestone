@@ -180,6 +180,7 @@ Namespace Lodestone.UI
         AddHandler BtnExportPack.Click, AddressOf OnExportPackClick
             AddHandler BtnLoaderQuery.Click, AddressOf OnLoaderQueryClick
             AddHandler BtnLoaderInstall.Click, AddressOf OnLoaderInstallClick
+            WireLoaderRows()
             AddHandler BtnSaveClientId.Click, AddressOf OnSaveClientIdClick
             AddHandler BtnMsLogin.Click, AddressOf OnMsLoginClick
             AddHandler BtnOfflineLogin.Click, AddressOf OnOfflineLoginClick
@@ -2838,6 +2839,164 @@ Namespace Lodestone.UI
         ' download page: loaders
         ' ------------------------------------------------------------------
 
+        ' ------------------------------------------------------------------
+        ' download page: loader panel (PCL2 linked rows)
+        ' ------------------------------------------------------------------
+
+        ' Which loader row is currently expanded, and the build the user picked
+        ' for it. Nothing is installed until 开始下载 is pressed.
+        Private _loaderRowKind As LoaderKind = LoaderKind.Vanilla
+        Private _loaderPickedBuild As LoaderBuild = Nothing
+        ' True while a row's build query is in flight, so a second click does not
+        ' start a competing request.
+        Private _loaderQuerying As Boolean = False
+
+        Private Sub WireLoaderRows()
+            AddHandler BtnLoaderRowForge.Click, Sub(s, e) OnLoaderRowClick(LoaderKind.Forge)
+            AddHandler BtnLoaderRowNeoForge.Click, Sub(s, e) OnLoaderRowClick(LoaderKind.NeoForge)
+            AddHandler BtnLoaderRowFabric.Click, Sub(s, e) OnLoaderRowClick(LoaderKind.Fabric)
+            AddHandler BtnLoaderRowQuilt.Click, Sub(s, e) OnLoaderRowClick(LoaderKind.Quilt)
+            AddHandler BtnLoaderRowOptiFine.Click, Sub(s, e) OnLoaderRowClick(LoaderKind.OptiFine)
+            AddHandler BtnLoaderRowLiteLoader.Click, Sub(s, e) OnLoaderRowClick(LoaderKind.LiteLoader)
+            AddHandler BtnLoaderPick.Click, AddressOf OnLoaderPickClick
+            AddHandler BtnLoaderClear.Click, AddressOf OnLoaderClearClick
+            AddHandler TxtLoaderMc.TextChanged, Sub(s, e) ResetLoaderStates()
+        End Sub
+
+        ''' <summary>The status TextBlock that belongs to a loader row.</summary>
+        Private Function LoaderStateLabel(kind As LoaderKind) As TextBlock
+            Select Case kind
+                Case LoaderKind.Forge : Return TxtLoaderStateForge
+                Case LoaderKind.NeoForge : Return TxtLoaderStateNeoForge
+                Case LoaderKind.Fabric : Return TxtLoaderStateFabric
+                Case LoaderKind.Quilt : Return TxtLoaderStateQuilt
+                Case LoaderKind.OptiFine : Return TxtLoaderStateOptiFine
+                Case LoaderKind.LiteLoader : Return TxtLoaderStateLiteLoader
+                Case Else : Return Nothing
+            End Select
+        End Function
+
+        Private Sub SetLoaderState(kind As LoaderKind, text As String)
+            Dim label = LoaderStateLabel(kind)
+            If label IsNot Nothing Then label.Text = text
+        End Sub
+
+        ''' <summary>
+        ''' Back to the idle state: every row says 可以添加 and any expanded picker
+        ''' closes. Called when the Minecraft version changes, because builds from
+        ''' the old version are no longer valid.
+        ''' </summary>
+        Private Sub ResetLoaderStates()
+            _loaderPickedBuild = Nothing
+            _loaderRowKind = LoaderKind.Vanilla
+            If PanelLoaderBuilds IsNot Nothing Then PanelLoaderBuilds.Visibility = Visibility.Collapsed
+            If LoaderBuildCombo IsNot Nothing Then LoaderBuildCombo.ItemsSource = Nothing
+            For Each k In {LoaderKind.Forge, LoaderKind.NeoForge, LoaderKind.Fabric,
+                           LoaderKind.Quilt, LoaderKind.OptiFine, LoaderKind.LiteLoader}
+                SetLoaderState(k, "可以添加")
+            Next
+        End Sub
+
+        ''' <summary>
+        ''' A loader row was clicked: query its builds for the current Minecraft
+        ''' version, show 获取中…… while that runs, then open the version picker.
+        '''
+        ''' Clicking the same row again closes the picker instead of re-querying.
+        ''' </summary>
+        Private Sub OnLoaderRowClick(kind As LoaderKind)
+            If _busy OrElse _loaderQuerying Then Return
+
+            If _loaderRowKind = kind AndAlso PanelLoaderBuilds.Visibility = Visibility.Visible Then
+                PanelLoaderBuilds.Visibility = Visibility.Collapsed
+                _loaderRowKind = LoaderKind.Vanilla
+                Return
+            End If
+
+            Dim mc = If(TxtLoaderMc.Text, "").Trim()
+            If mc.Length = 0 Then
+                Dim inst = CurrentInstance()
+                If inst IsNot Nothing Then
+                    mc = MinecraftVersionOf(inst)
+                    TxtLoaderMc.Text = mc
+                End If
+            End If
+            If mc.Length = 0 Then
+                SetLoaderState(kind, "请先填版本")
+                TxtLoaderStatus.Text = "请先填写 Minecraft 版本，例如 1.20.1。"
+                Return
+            End If
+
+            _loaderQuerying = True
+            _loaderRowKind = kind
+            SetLoaderState(kind, "获取中……")
+            PanelLoaderBuilds.Visibility = Visibility.Collapsed
+            LoaderBuildCombo.ItemsSource = Nothing
+            TxtLoaderStatus.Text = "正在查询 " & kind.ToString() & " 可用版本…"
+
+            Dim loader As New LoaderInstaller(New GameLayout(_config.GameRoot))
+            Task.Run(Sub()
+                         Dim builds As List(Of LoaderBuild) = Nothing
+                         Dim failure As String = Nothing
+                         Try
+                             builds = loader.GetLoaderBuilds(kind, mc, CancellationToken.None)
+                         Catch ex As Exception
+                             failure = ex.Message
+                         End Try
+
+                         RunOnUi(Sub()
+                                     _loaderQuerying = False
+                                     If failure IsNot Nothing Then
+                                         SetLoaderState(kind, "查询失败")
+                                         TxtLoaderStatus.Text = "查询 " & kind.ToString() & " 失败：" & failure
+                                         AppendDownloadLog("[加载器] " & kind.ToString() & " 查询异常：" & failure)
+                                         Return
+                                     End If
+                                     If builds Is Nothing OrElse builds.Count = 0 Then
+                                         SetLoaderState(kind, "没有可用版本")
+                                         TxtLoaderStatus.Text = kind.ToString() & " 没有适配 " & mc & " 的版本。"
+                                         AppendDownloadLog("[加载器] " & kind.ToString() & " " & mc & " -> 0 个构建")
+                                         Return
+                                     End If
+
+                                     LoaderBuildCombo.ItemsSource = builds
+                                     LoaderBuildCombo.SelectedIndex = 0
+                                     TxtLoaderBuildTitle.Text = kind.ToString() & " 版本（" & builds.Count & " 个可用）"
+                                     PanelLoaderBuilds.Visibility = Visibility.Visible
+                                     SetLoaderState(kind, builds.Count & " 个版本可选")
+                                     TxtLoaderStatus.Text = "已选中 " & kind.ToString() & "，可在上方选具体版本，然后点「开始下载」。"
+                                     AppendDownloadLog("[加载器] " & kind.ToString() & " " & mc & " -> " & builds.Count & " 个构建")
+                                 End Sub)
+                     End Sub)
+        End Sub
+
+        ''' <summary>Confirm the highlighted build; the row then shows its version.</summary>
+        Private Sub OnLoaderPickClick(sender As Object, e As RoutedEventArgs)
+            Dim build = TryCast(LoaderBuildCombo.SelectedItem, LoaderBuild)
+            If build Is Nothing Then
+                TxtLoaderStatus.Text = "先在下拉框里选一个版本。"
+                Return
+            End If
+            _loaderPickedBuild = build
+            _loaderRowKind = build.Kind
+            SetLoaderState(build.Kind, build.LoaderVersion)
+            PanelLoaderBuilds.Visibility = Visibility.Collapsed
+            TxtLoaderStatus.Text = "已选择 " & build.Kind.ToString() & " " & build.LoaderVersion &
+                                   "。点「开始下载」安装。"
+        End Sub
+
+        Private Sub OnLoaderClearClick(sender As Object, e As RoutedEventArgs)
+            If _loaderRowKind <> LoaderKind.Vanilla Then SetLoaderState(_loaderRowKind, "可以添加")
+            _loaderPickedBuild = Nothing
+            _loaderRowKind = LoaderKind.Vanilla
+            PanelLoaderBuilds.Visibility = Visibility.Collapsed
+            LoaderBuildCombo.ItemsSource = Nothing
+            TxtLoaderStatus.Text = "已清除加载器选择。"
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' legacy loader entry points (kept working for the hidden controls)
+        ' ------------------------------------------------------------------
+
         Private Sub OnLoaderQueryClick(sender As Object, e As RoutedEventArgs)
             If _busy Then Return
             Dim mc = If(TxtLoaderMc.Text, "").Trim()
@@ -2887,9 +3046,12 @@ Namespace Lodestone.UI
 
         Private Sub OnLoaderInstallClick(sender As Object, e As RoutedEventArgs)
             If _busy Then Return
-            Dim build = TryCast(LoaderBuildCombo.SelectedItem, LoaderBuild)
+            ' The panel's 开始下载 uses the build confirmed in a row; the old flow
+            ' (pick in the combo, press install) still works via the fallback.
+            Dim build = _loaderPickedBuild
+            If build Is Nothing Then build = TryCast(LoaderBuildCombo.SelectedItem, LoaderBuild)
             If build Is Nothing Then
-                TxtLoaderStatus.Text = "请先查询并选择要安装的加载器版本。"
+                TxtLoaderStatus.Text = "先点一个加载器，选好版本，再点「开始下载」。"
                 Return
             End If
 
