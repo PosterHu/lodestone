@@ -24,8 +24,17 @@ Namespace Lodestone.UI
             ' to call the event and fails with BC32022.
             AddHandler AppDomain.CurrentDomain.AssemblyResolve, AddressOf ResolveEmbeddedCore
 
+            ' Last-resort handlers. Without these an exception on a worker thread
+            ' or the dispatcher terminates the process with 0xE0434352 and the
+            ' window simply disappears — the user sees nothing and cannot report
+            ' anything useful. These never swallow the error: they show it, log
+            ' it, and keep the launcher alive where that is safe.
+            AddHandler AppDomain.CurrentDomain.UnhandledException, AddressOf OnDomainUnhandled
+            AddHandler System.Threading.Tasks.TaskScheduler.UnobservedTaskException, AddressOf OnUnobservedTask
+
             Dim app As New Application()
             app.ShutdownMode = ShutdownMode.OnMainWindowClose
+            AddHandler app.DispatcherUnhandledException, AddressOf OnDispatcherUnhandled
             ' Theme palettes live at Application scope so secondary windows such
             ' as CrashDialog can resolve the same role brushes as MainWindow.
             app.Resources.MergedDictionaries.Add(
@@ -35,6 +44,66 @@ Namespace Lodestone.UI
             Dim window As New MainWindow()
             app.MainWindow = window
             app.Run(window)
+        End Sub
+
+        ''' <summary>
+        ''' Show a crash instead of vanishing. Runs on the UI thread when WPF
+        ''' routes the error here; the message is also appended to the log so it
+        ''' survives the dialog being dismissed.
+        ''' </summary>
+        Private Sub OnDispatcherUnhandled(sender As Object, e As System.Windows.Threading.DispatcherUnhandledExceptionEventArgs)
+            Try
+                ReportFatal("界面线程未处理异常", e.Exception)
+                e.Handled = True
+            Catch
+                ' If even the dialog fails there is nothing left to do but let it go.
+            End Try
+        End Sub
+
+        ''' <summary>
+        ''' A worker-thread exception cannot be recovered from: the CLR is about
+        ''' to tear the process down. Tell the user before it does, because the
+        ''' alternative is a window that silently disappears.
+        ''' </summary>
+        Private Sub OnDomainUnhandled(sender As Object, e As UnhandledExceptionEventArgs)
+            Try
+                Dim ex = TryCast(e.ExceptionObject, Exception)
+                ReportFatal("后台线程未处理异常", ex)
+            Catch
+            End Try
+        End Sub
+
+        Private Sub OnUnobservedTask(sender As Object, e As System.Threading.Tasks.UnobservedTaskExceptionEventArgs)
+            Try
+                ' Not fatal on .NET 4.8, but it still means a download or install
+                ' failed silently. Surface it rather than leaving a dead task.
+                AppendFatal("[后台任务异常] " & If(e.Exception IsNot Nothing, e.Exception.ToString(), "未知"))
+                e.SetObserved()
+            Catch
+            End Try
+        End Sub
+
+        Private Sub ReportFatal(title As String, ex As Exception)
+            Dim detail = If(ex IsNot Nothing, ex.ToString(), "未知错误")
+            AppendFatal("[" & title & "] " & detail)
+            MessageBox.Show(
+                title & "：" & Environment.NewLine & Environment.NewLine &
+                If(ex IsNot Nothing, ex.Message, "未知错误") & Environment.NewLine & Environment.NewLine &
+                "详细信息已写入运行日志（更多 → 日志）。" & Environment.NewLine &
+                "如果原因是游戏目录不可写，请在「设置 → 目录与身份」里换一个可写目录。",
+                "Lodestone",
+                MessageBoxButton.OK, MessageBoxImage.Error)
+        End Sub
+
+        ''' <summary>Best-effort crash log next to the config, independent of the UI.</summary>
+        Private Sub AppendFatal(line As String)
+            Try
+                Dim dir = Lodestone.UI.LauncherConfig.ConfigDir
+                If Not IO.Directory.Exists(dir) Then IO.Directory.CreateDirectory(dir)
+                IO.File.AppendText(IO.Path.Combine(dir, "crash.log")).WriteLine(
+                    DateTime.Now.ToString("yyyy-MM-dd HH:mm:ss") & "  " & line)
+            Catch
+            End Try
         End Sub
 
         ''' <summary>

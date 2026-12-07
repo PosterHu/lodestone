@@ -111,6 +111,8 @@ Namespace Lodestone.UI
             AddHandler BtnTitleMin.Click, AddressOf OnTitleMinClick
             AddHandler BtnTitleClose.Click, AddressOf OnTitleCloseClick
             AddHandler TxtInstanceSearch.TextChanged, AddressOf OnInstanceSearchChanged
+            AddHandler BtnCopyLog.Click, AddressOf OnCopyLogClick
+            AddHandler BtnSaveLog.Click, AddressOf OnSaveLogClick
             AddHandler ComboTheme.SelectionChanged, AddressOf OnThemeChanged
             AddHandler BtnEntryPackImport.Click, AddressOf OnEntryPackImportClick
             AddHandler BtnEntryPackExport.Click, AddressOf OnEntryPackExportClick
@@ -221,6 +223,16 @@ Namespace Lodestone.UI
 
             LoadAccountStore()
             RefreshAccountUi()
+
+            ' Create the game root on first run so the user never lands on an
+            ' empty screen that also refuses to install. A failure here is
+            ' reported once, with the path and the fix, instead of surfacing
+            ' later as an unexplained "download failed".
+            Dim rootProblem = EnsureGameRoot(_config.GameRoot)
+            If rootProblem IsNot Nothing Then
+                AppendLog("[目录] " & rootProblem.Replace(Environment.NewLine, " "))
+                SetStatus("游戏目录不可用，安装会被拒绝。请在设置里换一个可写目录。")
+            End If
 
             SetStatus("正在扫描已安装版本…")
             ScanInstances()
@@ -701,6 +713,10 @@ Namespace Lodestone.UI
             End If
 
             CaptureSettingsFromUi()
+            ' Refuse to start a download we already know will fail. Doing this
+            ' before BeginWork means the buttons stay usable and the user can go
+            ' fix the directory immediately.
+            If Not RequireWritableGameRoot() Then Return
             Dim root = _config.GameRoot
             Dim versionId = pick.Id
 
@@ -710,15 +726,6 @@ Namespace Lodestone.UI
 
             Task.Run(Sub()
                          Try
-                             ' The game root is user-configurable and may not exist
-                             ' yet: a fresh install pointed at a new folder crashed
-                             ' with UnauthorizedAccessException deep inside the
-                             ' download path, which surfaced as an unexplained
-                             ' "download failed". Create it up front.
-                             If Not String.IsNullOrWhiteSpace(root) AndAlso Not Directory.Exists(root) Then
-                                 Directory.CreateDirectory(root)
-                             End If
-
                              Dim layout As New GameLayout(root)
                              Dim bootstrap As New VersionBootstrap(layout)
 
@@ -753,8 +760,10 @@ Namespace Lodestone.UI
                          Catch ex As OperationCanceledException
                              FinishWork("安装已取消。")
                          Catch ex As Exception
-                             FinishWork("安装出错：" & ex.Message)
-                             AppendLog("[安装异常] " & ex.ToString())
+                             ' Never let this escape: an unhandled exception on this
+                             ' worker thread terminates the whole process (0xE0434352)
+                             ' and the window disappears with no explanation.
+                             ReportFailure("安装失败", ex, root)
                          End Try
                      End Sub)
         End Sub
@@ -2132,6 +2141,7 @@ Namespace Lodestone.UI
             End If
 
             CaptureSettingsFromUi()
+            If Not RequireWritableGameRoot() Then Return
             Dim plan = _packPlan
             Dim root = _config.GameRoot
             Dim mc = If(plan.MinecraftVersion, "").Trim()
@@ -2405,6 +2415,7 @@ Namespace Lodestone.UI
             End If
 
             CaptureSettingsFromUi()
+            If Not RequireWritableGameRoot() Then Return
             Dim root = _config.GameRoot
             Dim mc = build.MinecraftVersion
 
@@ -2454,6 +2465,67 @@ Namespace Lodestone.UI
                          End Try
                      End Sub)
         End Sub
+
+        ''' <summary>
+        ''' Make sure the game root exists and is writable before any install or
+        ''' launch touches it. Returns Nothing when the folder is usable, or a
+        ''' ready-to-display Chinese explanation when it is not.
+        '''
+        ''' The failure that motivated this was UnauthorizedAccessException from
+        ''' Directory.CreateDirectory deep inside the download path: it surfaced
+        ''' as "installation failed" with no path and no reason, which is
+        ''' impossible for a user to act on.
+        ''' </summary>
+        Private Function EnsureGameRoot(ByRef root As String) As String
+            If String.IsNullOrWhiteSpace(root) Then
+                Return "游戏目录为空。请在「设置 → 目录与身份」里选择一个目录。"
+            End If
+            Try
+                If Not Directory.Exists(root) Then Directory.CreateDirectory(root)
+            Catch ex As UnauthorizedAccessException
+                Return "无法创建游戏目录：" & root & "（拒绝访问）。" & Environment.NewLine &
+                       "请在「设置 → 目录与身份」里换一个可写的目录。"
+            Catch ex As IOException
+                Return "无法创建游戏目录：" & root & "（" & ex.Message & "）。" & Environment.NewLine &
+                       "请检查磁盘空间或换一个目录。"
+            Catch ex As Exception
+                Return "无法创建游戏目录：" & root & "（" & ex.Message & "）。"
+            End Try
+
+            ' Creating the folder is not enough: a read-only or policy-restricted
+            ' location can exist yet refuse new files. Prove writability with a
+            ' throwaway probe so the failure is reported here, with a path, rather
+            ' than halfway through a multi-hundred-megabyte download.
+            Dim probe = IO.Path.Combine(root, ".lode-write-test")
+            Try
+                IO.File.WriteAllText(probe, "ok")
+                IO.File.Delete(probe)
+            Catch ex As UnauthorizedAccessException
+                Return "游戏目录不可写：" & root & "（拒绝访问）。" & Environment.NewLine &
+                       "请在「设置 → 目录与身份」里换一个可写的目录。"
+            Catch ex As Exception
+                Return "游戏目录不可写：" & root & "（" & ex.Message & "）。"
+            End Try
+
+            Return Nothing
+        End Function
+
+        ''' <summary>
+        ''' Shared entry guard for install/download paths: checks the root, and on
+        ''' failure reports it through the UI instead of letting an exception
+        ''' escape a worker thread and kill the process.
+        ''' </summary>
+        Private Function RequireWritableGameRoot() As Boolean
+            Dim root = _config.GameRoot
+            Dim problem = EnsureGameRoot(root)
+            If problem Is Nothing Then Return True
+
+            AppendLog("[目录] " & problem.Replace(Environment.NewLine, " "))
+            FinishWork("安装未开始：" & problem.Split(Environment.NewLine.ToCharArray())(0))
+            MessageBox.Show(problem, "无法使用游戏目录",
+                            MessageBoxButton.OK, MessageBoxImage.Warning)
+            Return False
+        End Function
 
         Private Sub BeginWork()
             _busy = True
@@ -2507,6 +2579,65 @@ Namespace Lodestone.UI
 
         Private Sub SetStatus(text As String)
             TxtStatus.Text = If(text, "")
+        End Sub
+
+        ''' <summary>Copy the whole log; clipboard failures are shown, not ignored.</summary>
+        Private Sub OnCopyLogClick(sender As Object, e As RoutedEventArgs)
+            Try
+                Dim text = If(LogBox.Text, "")
+                If String.IsNullOrEmpty(text) Then
+                    TxtLogHint.Text = "日志为空。"
+                    Return
+                End If
+                Clipboard.SetText(text)
+                ShowLogHint("已复制 " & text.Length & " 个字符到剪贴板。")
+            Catch ex As Exception
+                ShowLogHint("复制失败：" & ex.Message)
+            End Try
+        End Sub
+
+        Private Sub OnSaveLogClick(sender As Object, e As RoutedEventArgs)
+            Dim dlg As New Microsoft.Win32.SaveFileDialog() With {
+                .Title = "保存运行日志",
+                .FileName = "lodestone-log-" & DateTime.Now.ToString("yyyyMMdd-HHmmss") & ".txt",
+                .Filter = "文本文件 (*.txt)|*.txt|所有文件 (*.*)|*.*"
+            }
+            If dlg.ShowDialog() <> True Then Return
+            Try
+                IO.File.WriteAllText(dlg.FileName, If(LogBox.Text, ""), New Text.UTF8Encoding(False))
+                ShowLogHint("已保存到 " & dlg.FileName)
+            Catch ex As Exception
+                ShowLogHint("保存失败：" & ex.Message)
+            End Try
+        End Sub
+
+        Private Sub ShowLogHint(message As String)
+            If TxtLogHint Is Nothing Then Return
+            TxtLogHint.Text = message
+        End Sub
+
+        ''' <summary>
+        ''' Turn a failed background operation into something the user can act on.
+        ''' The raw exception goes to the log; the status line gets a short Chinese
+        ''' explanation, and well-known failure modes name the likely fix.
+        ''' </summary>
+        Private Sub ReportFailure(action As String, ex As Exception, root As String)
+            Dim hint As String
+            If TypeOf ex Is UnauthorizedAccessException Then
+                hint = "拒绝访问 —— 游戏目录不可写。请在「设置 → 目录与身份」里换一个可写目录。" &
+                       Environment.NewLine & "当前目录：" & root
+            ElseIf TypeOf ex Is IO.IOException Then
+                hint = "磁盘读写失败（" & ex.Message & "）。请检查空间、是否只读，或换一个目录。" &
+                       Environment.NewLine & "当前目录：" & root
+            ElseIf TypeOf ex Is Net.WebException Then
+                hint = "网络请求失败（" & ex.Message & "）。请检查网络或稍后重试。"
+            Else
+                hint = ex.Message
+            End If
+
+            AppendLog("[" & action & "] " & hint.Replace(Environment.NewLine, " "))
+            AppendLog("[" & action & "] 技术细节：" & ex.ToString())
+            FinishWork(action & "：" & hint.Split(Environment.NewLine.ToCharArray())(0))
         End Sub
 
         Private Sub AppendLog(line As String)

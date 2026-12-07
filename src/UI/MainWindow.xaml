@@ -1387,12 +1387,33 @@
 
                         <TabControl Grid.Row="1" x:Name="MoreTabs" Style="{StaticResource PclTabControl}">
                     <TabItem Header="日志">
-                    <TextBox x:Name="LogBox" Background="{DynamicResource LogBackgroundBrush}" Foreground="{DynamicResource TextPrimaryBrush}"
-                             BorderThickness="0" IsReadOnly="True" AcceptsReturn="True"
-                             FontFamily="Consolas" FontSize="12" Padding="10"
-                             VerticalScrollBarVisibility="Auto"
-                             HorizontalScrollBarVisibility="Auto"
-                             TextWrapping="NoWrap" />
+                    <Grid>
+                        <Grid.RowDefinitions>
+                            <RowDefinition Height="Auto" />
+                            <RowDefinition Height="*" />
+                        </Grid.RowDefinitions>
+                        <!-- Copying the log is how a user hands us a failure
+                             report; without it the only option is retyping. -->
+                        <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="10,8,10,6">
+                            <Button x:Name="BtnCopyLog" Content="复制日志"
+                                    Style="{StaticResource PclButton}" FontSize="12"
+                                    Padding="12,5" Height="28" />
+                            <Button x:Name="BtnSaveLog" Content="另存为…"
+                                    Style="{StaticResource PclButton}" FontSize="12"
+                                    Padding="12,5" Height="28" Margin="8,0,0,0" />
+                            <TextBlock x:Name="TxtLogHint" Text="" FontSize="11"
+                                       Foreground="{DynamicResource TextMutedBrush}"
+                                       VerticalAlignment="Center" Margin="12,0,0,0" />
+                        </StackPanel>
+                        <TextBox x:Name="LogBox" Grid.Row="1"
+                                 Background="{DynamicResource LogBackgroundBrush}"
+                                 Foreground="{DynamicResource TextPrimaryBrush}"
+                                 BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                                 IsReadOnly="True" AcceptsReturn="True"
+                                 FontFamily="Consolas" FontSize="12" Padding="10"
+                                 VerticalScrollBarVisibility="Auto"
+                                 HorizontalScrollBarVisibility="Auto" TextWrapping="NoWrap" />
+                    </Grid>
                 </TabItem>
 
                 <TabItem x:Name="TabAccount" Header="账户">
