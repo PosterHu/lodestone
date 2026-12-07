@@ -147,12 +147,18 @@ Namespace Mods
         ''' <summary>
         ''' Search projects. An empty query lists what the facets allow, which is
         ''' how a "browse mods for this instance" screen works.
+        '''
+        ''' sortIndex maps to Modrinth's `index` parameter. "downloads" gives the
+        ''' popular list a browse screen wants; "relevance" is right once the
+        ''' user has typed something. Passing an empty query with "downloads" is
+        ''' the hot-mods listing.
         ''' </summary>
         Public Function Search(query As String, gameVersion As String, loaderName As String,
                                cancellation As CancellationToken,
                                Optional projectType As String = "mod",
                                Optional limit As Integer = -1,
-                               Optional offset As Integer = 0) As ModSearchResult
+                               Optional offset As Integer = 0,
+                               Optional sortIndex As String = "relevance") As ModSearchResult
 
             Dim result As New ModSearchResult With {.Offset = offset}
 
@@ -168,7 +174,8 @@ Namespace Mods
             If Not String.IsNullOrWhiteSpace(query) Then
                 sb.Append("&query=").Append(Uri.EscapeDataString(query.Trim()))
             End If
-            sb.Append("&index=relevance")
+            Dim indexValue = If(String.IsNullOrWhiteSpace(sortIndex), "relevance", sortIndex.Trim())
+            sb.Append("&index=").Append(indexValue)
 
             Dim facets = BuildFacets(projectType, gameVersion, loaderName)
             If facets <> "" Then sb.Append("&facets=").Append(Uri.EscapeDataString(facets))

@@ -1124,13 +1124,17 @@
                                         <Button x:Name="BtnModSearch" Content="搜索"
                                                 Style="{StaticResource PclButton}"
                                                 Padding="14,6" Margin="8,0,0,0" />
+                                        <Button x:Name="BtnModRetry" Content="重试"
+                                                Style="{StaticResource PclButton}"
+                                                Padding="14,6" Margin="8,0,0,0"
+                                                Visibility="Collapsed" />
                                         <TextBlock x:Name="TxtModTarget" Text="" Foreground="{DynamicResource TextSecondaryBrush}"
                                                    FontSize="11" VerticalAlignment="Center"
                                                    Margin="14,0,0,0" />
                                     </StackPanel>
 
                                     <TextBlock Grid.Row="1" x:Name="TxtModHint"
-                                               Text="输入关键词搜索 Modrinth；留空则按当前实例的版本与加载器浏览。"
+                                               Text="留空即按下载量显示热门 Mod；输入关键词后按相关度搜索。"
                                                Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="14,8,14,0"
                                                TextWrapping="Wrap" />
 
@@ -1153,29 +1157,42 @@
                                             </ListBox.ItemsPanel>
                                             <ListBox.ItemTemplate>
                                                 <DataTemplate>
-                                                    <Border Width="230" MinHeight="96"
+                                                    <Border Width="240" MinHeight="104"
                                                             Background="{DynamicResource CardBackgroundBrush}"
                                                             BorderBrush="{DynamicResource CardBorderBrush}"
                                                             BorderThickness="1" CornerRadius="8"
                                                             Padding="12,10" Margin="4">
-                                                        <StackPanel>
-                                                            <TextBlock Text="{Binding Title}"
-                                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                                       FontWeight="SemiBold" FontSize="13"
-                                                                       TextTrimming="CharacterEllipsis" />
-                                                            <TextBlock Text="{Binding Description}"
-                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                                       FontSize="11" TextWrapping="Wrap"
-                                                                       MaxHeight="34" Margin="0,4,0,0" />
-                                                            <TextBlock Foreground="{DynamicResource TextMutedBrush}"
-                                                                       FontSize="10" Margin="0,6,0,0">
-                                                                <Run Text="{Binding Author, Mode=OneWay}" />
-                                                                <Run Text=" · " />
-                                                                <Run Text="{Binding LatestVersion, Mode=OneWay}" />
-                                                                <Run Text=" · 下载 " />
-                                                                <Run Text="{Binding Downloads, Mode=OneWay}" />
-                                                            </TextBlock>
-                                                        </StackPanel>
+                                                        <Grid>
+                                                            <Grid.ColumnDefinitions>
+                                                                <ColumnDefinition Width="Auto" />
+                                                                <ColumnDefinition Width="*" />
+                                                            </Grid.ColumnDefinitions>
+                                                            <!-- Icon box: Modrinth icons are remote; a
+                                                                 failed fetch leaves the placeholder. -->
+                                                            <Border Width="40" Height="40" CornerRadius="6"
+                                                                    Background="{DynamicResource CardAltBackgroundBrush}"
+                                                                    VerticalAlignment="Top" Margin="0,0,10,0">
+                                                                <Image Source="{Binding IconUrl, TargetNullValue={x:Null}}"
+                                                                       Stretch="UniformToFill" />
+                                                            </Border>
+                                                            <StackPanel Grid.Column="1">
+                                                                <TextBlock Text="{Binding Title}"
+                                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                           FontWeight="SemiBold" FontSize="13"
+                                                                           TextTrimming="CharacterEllipsis" />
+                                                                <TextBlock Text="{Binding Description}"
+                                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                           FontSize="11" TextWrapping="Wrap"
+                                                                           MaxHeight="32" Margin="0,3,0,0" />
+                                                                <TextBlock Foreground="{DynamicResource TextMutedBrush}"
+                                                                           FontSize="10" Margin="0,5,0,0"
+                                                                           TextTrimming="CharacterEllipsis">
+                                                                    <Run Text="{Binding Author, Mode=OneWay}" />
+                                                                    <Run Text=" · 下载 " />
+                                                                    <Run Text="{Binding Downloads, Converter={StaticResource DownloadsText}, Mode=OneWay}" />
+                                                                </TextBlock>
+                                                            </StackPanel>
+                                                        </Grid>
                                                     </Border>
                                                 </DataTemplate>
                                             </ListBox.ItemTemplate>

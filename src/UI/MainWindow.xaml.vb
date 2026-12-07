@@ -39,6 +39,8 @@ Namespace Lodestone.UI
     ''' </summary>
     Partial Public Class MainWindow
 
+
+
         ''' <summary>
         ''' UI-only wrapper around a manifest version: adds an "installed" badge
         ''' to the download combo without changing the core VersionSummary type.
@@ -71,6 +73,11 @@ Namespace Lodestone.UI
         Private _modOffset As Integer = 0
         Private _modTotal As Integer = 0
         Private _modQueryUsed As String = ""
+        ' True when the current list came from the no-query popular listing.
+        ' Clearing the search box returns here instead of showing an empty grid.
+        Private _modShowingPopular As Boolean = False
+        ' Guards against re-fetching the popular list every time the tab is shown.
+        Private _modPopularLoaded As Boolean = False
         Private _packPlan As ModpackPlan = Nothing
         Private _packPlanPath As String = ""
         ' Guards the version-list fetch against out-of-order replies: clicking
@@ -147,6 +154,10 @@ Namespace Lodestone.UI
             AddHandler BtnSetCatAbout.Click, AddressOf OnSetCatAboutClick
             AddHandler InstanceList.SelectionChanged, AddressOf OnInstanceSelected
             AddHandler BtnModSearch.Click, AddressOf OnModSearchClick
+            AddHandler BtnModRetry.Click, AddressOf OnModRetryClick
+            AddHandler TxtModQuery.TextChanged, AddressOf OnModQueryChanged
+            AddHandler TxtModQuery.KeyDown, AddressOf OnModQueryKeyDown
+            AddHandler DownloadTabs.SelectionChanged, AddressOf OnDownloadTabChanged
             AddHandler BtnModMore.Click, AddressOf OnModMoreClick
             AddHandler ModList.SelectionChanged, AddressOf OnModSelected
             AddHandler BtnModInstall.Click, AddressOf OnModInstallClick
@@ -343,6 +354,10 @@ Namespace Lodestone.UI
             ' The mod page installs into whatever instance is selected, so its
             ' target label has to follow the selection.
             RefreshModTarget()
+            ' The popular list is filtered by this instance's loader/version, so a
+            ' different instance needs a different list.
+            _modPopularLoaded = False
+            If DownloadTabs.SelectedIndex = 1 Then EnsurePopularModsLoaded()
             If String.IsNullOrWhiteSpace(TxtLoaderMc.Text) Then
                 TxtLoaderMc.Text = MinecraftVersionOf(inst)
             End If
@@ -2003,11 +2018,77 @@ Namespace Lodestone.UI
                 Return
             End If
 
-            _modOffset = 0
+            ' An empty box means "show me what's popular", which is the same
+            ' request as opening the tab. Only a real query switches to
+            ' relevance ordering.
+            StartModListing(reset:=True)
+        End Sub
+
+        ''' <summary>
+        ''' Load the mod list for the current search box state. Empty query →
+        ''' Modrinth's popular listing sorted by downloads; non-empty → relevance.
+        ''' </summary>
+        Private Sub StartModListing(reset As Boolean)
             _modQueryUsed = If(TxtModQuery.Text, "").Trim()
-            ModList.ItemsSource = Nothing
-            _modHits.Clear()
+            _modShowingPopular = (_modQueryUsed.Length = 0)
+            If reset Then
+                _modOffset = 0
+                ModList.ItemsSource = Nothing
+                _modHits.Clear()
+            End If
+            RunModSearch(reset)
+        End Sub
+
+        ''' <summary>
+        ''' Called when the download page's mod tab becomes visible: show the
+        ''' popular list immediately so the page is never a blank prompt.
+        ''' </summary>
+        Private Sub EnsurePopularModsLoaded()
+            If _modPopularLoaded OrElse _busy Then Return
+            Dim inst = CurrentInstance()
+            If inst Is Nothing OrElse Not inst.HasLoader() Then Return
+            _modPopularLoaded = True
+            _modQueryUsed = ""
+            _modShowingPopular = True
+            _modOffset = 0
             RunModSearch(reset:=True)
+        End Sub
+
+        Private Sub OnModQueryChanged(sender As Object, e As TextChangedEventArgs)
+            ' Clearing the box goes back to the popular list, as the user expects;
+            ' otherwise leave typing alone until they press 搜索 or Enter.
+            If String.IsNullOrWhiteSpace(TxtModQuery.Text) AndAlso Not _modShowingPopular Then
+                _modPopularLoaded = False
+                EnsurePopularModsLoaded()
+            End If
+        End Sub
+
+        Private Sub OnModQueryKeyDown(sender As Object, e As System.Windows.Input.KeyEventArgs)
+            If e.Key = System.Windows.Input.Key.Enter Then
+                OnModSearchClick(sender, New RoutedEventArgs())
+                e.Handled = True
+            End If
+        End Sub
+
+        Private Sub OnModRetryClick(sender As Object, e As RoutedEventArgs)
+            BtnModRetry.Visibility = Visibility.Collapsed
+            _modPopularLoaded = False
+            If String.IsNullOrWhiteSpace(TxtModQuery.Text) OrElse _modShowingPopular Then
+                EnsurePopularModsLoaded()
+            Else
+                StartModListing(reset:=True)
+            End If
+        End Sub
+
+        ''' <summary>
+        ''' Opening the 模组 tab loads the popular list by itself. Without this the
+        ''' page is an empty grid until the user guesses that they must search.
+        ''' </summary>
+        Private Sub OnDownloadTabChanged(sender As Object, e As SelectionChangedEventArgs)
+            If DownloadTabs.SelectedIndex = 1 Then
+                RefreshModTarget()
+                EnsurePopularModsLoaded()
+            End If
         End Sub
 
         Private Sub OnModMoreClick(sender As Object, e As RoutedEventArgs)
@@ -2029,19 +2110,26 @@ Namespace Lodestone.UI
             Dim loaderSlug = ModrinthClient.LoaderSlug(inst.Loader.ToString())
             Dim query = _modQueryUsed
             Dim offset = _modOffset
+            ' Popular browsing sorts by downloads; a typed query sorts by relevance.
+            Dim sortIndex = If(_modShowingPopular, "downloads", "relevance")
 
             BeginWork()
             BtnModSearch.IsEnabled = False
-            TxtModStatus.Text = "搜索中…"
-            AppendDownloadLog("[模组] 搜索 '" & query & "'  " & mc & " / " & loaderSlug & "  偏移 " & offset)
+            TxtModStatus.Text = If(_modShowingPopular, "正在加载热门模组…", "搜索中…")
+            AppendDownloadLog("[模组] " & If(_modShowingPopular, "热门列表", "搜索 '" & query & "'") &
+                              "  " & mc & " / " & loaderSlug & "  偏移 " & offset)
 
             Task.Run(Sub()
                          Try
                              Dim client As New ModrinthClient()
                              Dim r = client.Search(query, mc, loaderSlug, CancellationToken.None,
-                                                   "mod", ModrinthClient.PageSize, offset)
+                                                   "mod", ModrinthClient.PageSize, offset, sortIndex)
                              If Not r.Success Then
-                                 RunOnUi(Sub() TxtModStatus.Text = r.ErrorMessage)
+                                 _modPopularLoaded = False
+                                 RunOnUi(Sub()
+                                             TxtModStatus.Text = r.ErrorMessage & "（可点「重试」再试一次）"
+                                             BtnModRetry.Visibility = Visibility.Visible
+                                         End Sub)
                                  AppendDownloadLog("[模组] 失败：" & r.ErrorMessage)
                                  Return
                              End If
@@ -2054,12 +2142,19 @@ Namespace Lodestone.UI
                                          ModList.ItemsSource = Nothing
                                          ModList.ItemsSource = _modHits
                                          If _modHits.Count > 0 Then ModList.SelectedIndex = 0
-                                         TxtModStatus.Text = "共 " & _modTotal & " 个结果，已显示 " & _modHits.Count & " 个。"
+                                         BtnModRetry.Visibility = Visibility.Collapsed
+                                         Dim mode = If(_modShowingPopular, "按下载量降序", "按相关度")
+                                         TxtModStatus.Text = mode & " · 共 " & _modTotal &
+                                                             " 个结果，已显示 " & _modHits.Count & " 个。"
                                          ModVersionCombo.ItemsSource = Nothing
                                      End Sub)
                              AppendDownloadLog("[模组] " & r.Hits.Count & " 条，累计 " & _modHits.Count & "/" & _modTotal)
                          Catch ex As Exception
-                             RunOnUi(Sub() TxtModStatus.Text = "搜索出错：" & ex.Message)
+                             _modPopularLoaded = False
+                             RunOnUi(Sub()
+                                         TxtModStatus.Text = "加载出错：" & ex.Message & "（可点「重试」）"
+                                         BtnModRetry.Visibility = Visibility.Visible
+                                     End Sub)
                              AppendDownloadLog("[模组] 异常：" & ex.ToString())
                          Finally
                              RunOnUi(Sub() BtnModSearch.IsEnabled = True)

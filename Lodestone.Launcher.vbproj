@@ -101,6 +101,7 @@
   <ItemGroup>
     <Compile Include="src\UI\Program.vb" />
     <Compile Include="src\UI\AssemblyInfo.vb" />
+    <Compile Include="src\UI\DownloadsTextConverter.vb" />
     <Compile Include="src\UI\LauncherConfig.vb" />
     <Compile Include="src\UI\PromptDialog.vb" />
     <Compile Include="src\UI\CrashDialog.vb" />
