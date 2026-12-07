@@ -183,6 +183,7 @@ Namespace Lodestone.UI
             AddHandler BtnSaveClientId.Click, AddressOf OnSaveClientIdClick
             AddHandler BtnMsLogin.Click, AddressOf OnMsLoginClick
             AddHandler BtnOfflineLogin.Click, AddressOf OnOfflineLoginClick
+            AddHandler BtnSaveOfflineName.Click, AddressOf OnSaveOfflineNameClick
             AddHandler BtnSignOut.Click, AddressOf OnSignOutClick
             AddHandler BtnOpenDeviceUri.Click, AddressOf OnOpenDeviceUriClick
             AddHandler BtnCopyDeviceCode.Click, AddressOf OnCopyDeviceCodeClick
@@ -1653,6 +1654,7 @@ Namespace Lodestone.UI
 
             BtnSignOut.IsEnabled = hasSession
             RefreshAccountList()
+            RefreshOfflineNameUi()
 
             Select Case MicrosoftAuth.ClientIdSource
                 Case "env"
@@ -1983,6 +1985,105 @@ Namespace Lodestone.UI
             RememberSession(AccountKind.Offline, _accountSession)
             SetAccountMessage("已使用离线身份：" & name)
             RefreshAccountUi()
+        End Sub
+
+        ''' <summary>
+        ''' Rename the offline identity from the account page. The UUID is derived
+        ''' from the name (vanilla's OfflinePlayer scheme), so it changes — that is
+        ''' expected, but it means existing saves under the old UUID will not be
+        ''' picked up, which the hint says explicitly.
+        ''' </summary>
+        Private Sub OnSaveOfflineNameClick(sender As Object, e As RoutedEventArgs)
+            Dim name = If(TxtOfflineName.Text, "").Trim()
+            Dim problem = ValidateOfflineName(name)
+            If problem IsNot Nothing Then
+                SetOfflineHint(problem)
+                TxtOfflineName.Focus()
+                Return
+            End If
+
+            Dim oldName = If(_config.PlayerName, "")
+            Dim oldUuid = OfflineAccountProvider.GenerateOfflineUuid(oldName)
+            Dim newUuid = OfflineAccountProvider.GenerateOfflineUuid(name)
+
+            ' One config key backs both editors, so the settings page updates too.
+            _config.PlayerName = name
+            _config.Save()
+            TxtPlayer.Text = name
+
+            ' Rebind an offline session in place; a microsoft/authlib session is
+            ' untouched because its identity does not come from this field.
+            If _accountSession IsNot Nothing AndAlso IsOfflineSession() Then
+                Dim provider As New OfflineAccountProvider(name)
+                _accountSession = provider.Restore()
+                RememberSession(AccountKind.Offline, _accountSession)
+            End If
+
+            TxtOfflineUuid.Text = "UUID：" & FormatUuid(newUuid)
+            If Not String.Equals(oldName, name, StringComparison.OrdinalIgnoreCase) Then
+                SetOfflineHint("已改名为「" & name & "」。UUID 由名字决定，已随之更新：" &
+                               Environment.NewLine & "旧 " & FormatUuid(oldUuid) &
+                               "  →  新 " & FormatUuid(newUuid) &
+                               Environment.NewLine &
+                               "如果你的存档是按 UUID 存的（saves/ 下以玩家 UUID 命名的目录），" &
+                               "旧存档不会被自动认领，需要手动改名。")
+            Else
+                SetOfflineHint("名字没有变化。")
+            End If
+            SetAccountMessage("离线玩家名已更新为「" & name & "」。")
+            RefreshAccountUi()
+        End Sub
+
+        ''' <summary>
+        ''' Names Minecraft accepts in-game: 3-16 characters of [A-Za-z0-9_]. Rejecting
+        ''' bad input here beats letting the server or the game do it later.
+        ''' </summary>
+        Private Shared Function ValidateOfflineName(name As String) As String
+            If String.IsNullOrWhiteSpace(name) Then Return "名字不能为空。"
+            If name.Length < 3 Then Return "名字至少 3 个字符。"
+            If name.Length > 16 Then Return "名字最多 16 个字符。"
+            For Each ch As Char In name
+                Dim ok = Char.IsLetterOrDigit(ch) OrElse ch = "_"c
+                ' Letters outside ASCII are legal in Minecraft only via a different
+                ' path; the offline scheme is ASCII, so refuse them with a reason.
+                ' Not AscW: it is unavailable under MyType=Empty.
+                If ok AndAlso Convert.ToInt32(ch) > 127 Then ok = False
+                If Not ok Then Return "名字只能用英文字母、数字和下划线（不能有空格或符号）。"
+            Next
+            Return Nothing
+        End Function
+
+        ''' <summary>True when the bound session came from the offline provider.</summary>
+        Private Function IsOfflineSession() As Boolean
+            If _accountSession Is Nothing Then Return False
+            ' Offline sessions carry the "legacy" user type and a zero expiry token.
+            Return String.Equals(If(_accountSession.AccessToken, ""), "0", StringComparison.Ordinal)
+        End Function
+
+        ''' <summary>Group a 32-hex uuid into the familiar 8-4-4-4-12 form.</summary>
+        Private Shared Function FormatUuid(raw As String) As String
+            Dim s = If(raw, "").Replace("-", "")
+            If s.Length <> 32 Then Return raw
+            Return s.Substring(0, 8) & "-" & s.Substring(8, 4) & "-" & s.Substring(12, 4) & "-" &
+                   s.Substring(16, 4) & "-" & s.Substring(20, 12)
+        End Function
+
+        Private Sub SetOfflineHint(message As String)
+            If TxtOfflineHint IsNot Nothing Then TxtOfflineHint.Text = If(message, "")
+        End Sub
+
+        ''' <summary>Mirror the offline name into the account-page editor.</summary>
+        Private Sub RefreshOfflineNameUi()
+            If TxtOfflineName Is Nothing Then Return
+            Dim name = If(_config IsNot Nothing, If(_config.PlayerName, ""), "")
+            If Not String.Equals(TxtOfflineName.Text, name, StringComparison.Ordinal) Then
+                TxtOfflineName.Text = name
+            End If
+            If Not String.IsNullOrWhiteSpace(name) Then
+                TxtOfflineUuid.Text = "UUID：" & FormatUuid(OfflineAccountProvider.GenerateOfflineUuid(name))
+            Else
+                TxtOfflineUuid.Text = ""
+            End If
         End Sub
 
         Private Sub OnSignOutClick(sender As Object, e As RoutedEventArgs)
