@@ -710,6 +710,15 @@ Namespace Lodestone.UI
 
             Task.Run(Sub()
                          Try
+                             ' The game root is user-configurable and may not exist
+                             ' yet: a fresh install pointed at a new folder crashed
+                             ' with UnauthorizedAccessException deep inside the
+                             ' download path, which surfaced as an unexplained
+                             ' "download failed". Create it up front.
+                             If Not String.IsNullOrWhiteSpace(root) AndAlso Not Directory.Exists(root) Then
+                                 Directory.CreateDirectory(root)
+                             End If
+
                              Dim layout As New GameLayout(root)
                              Dim bootstrap As New VersionBootstrap(layout)
 
