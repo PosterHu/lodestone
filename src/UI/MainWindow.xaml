@@ -663,10 +663,21 @@
                                 </StackPanel>
                             </Border>
 
-                            <Button x:Name="BtnStop" Grid.Row="4" Content="结束游戏"
-                                    Style="{StaticResource PclDangerButton}"
-                                    Height="32" FontSize="12" Margin="0,10,0,0"
-                                    IsEnabled="False" />
+                            <!-- Hidden until a game is actually running: a permanent
+                                 dead button reads as "something is broken". The
+                                 row is Auto-sized so collapsing it reclaims the
+                                 space instead of leaving a gap. -->
+                            <StackPanel x:Name="PanelRunning" Grid.Row="4"
+                                        Orientation="Horizontal" Margin="0,10,0,0"
+                                        Visibility="Collapsed">
+                                <Button x:Name="BtnStop" Content="结束游戏"
+                                        Style="{StaticResource PclDangerButton}"
+                                        Height="32" FontSize="12" Padding="18,0" />
+                                <TextBlock x:Name="TxtRunTime" Text="已运行 00:00"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           FontSize="12" VerticalAlignment="Center"
+                                           Margin="12,0,0,0" />
+                            </StackPanel>
                         </Grid>
                     </Border>
 
@@ -724,9 +735,8 @@
                         <TextBlock x:Name="TxtJava" Text="自动选择 Java"
                                    Foreground="{DynamicResource TextSecondaryBrush}"
                                    FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" />
-                        <CheckBox x:Name="ChkAutoJava" Content="缺少 Java 时自动下载"
-                                  Style="{StaticResource PclCheckBox}" FontSize="11"
-                                  VerticalAlignment="Center" Margin="14,0,0,0" IsChecked="True" />
+                        <!-- The auto-download switch moved to 设置 → 启动设置; the
+                             launch path reads it from LauncherConfig.AutoDownloadJava. -->
                     </StackPanel>
 
                     <!-- Collapsible live log under the launch card. AppendLog writes
@@ -1846,6 +1856,22 @@
                                                           Content="关闭辅助功能（自动跳跃 / 复述 / 字幕 / 高对比度 / 视角摇晃 / 视场畸变）"
                                                           Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"
                                                           Margin="0,8,0,0" IsChecked="True" />
+                                            </StackPanel>
+                                        </Border>
+
+                                        <Border Background="{DynamicResource CardBackgroundBrush}" CornerRadius="8"
+                                                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                                                Padding="14,12" Margin="0,12,0,0">
+                                            <StackPanel>
+                                                <TextBlock Text="Java 运行时"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
+                                                <TextBlock Text="游戏需要对应版本的 Java。缺少时会从 Adoptium 自动下载并校验，装到游戏目录的 runtime 下。"
+                                                           Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
+                                                           Margin="0,3,0,0" TextWrapping="Wrap" />
+                                                <CheckBox x:Name="ChkAutoJavaSetting"
+                                                          Content="缺少 Java 时自动下载（推荐）"
+                                                          Style="{StaticResource PclCheckBox}" FontSize="12"
+                                                          Margin="0,12,0,0" IsChecked="True" />
                                             </StackPanel>
                                         </Border>
 

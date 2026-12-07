@@ -37,6 +37,13 @@ Namespace Lodestone.UI
         ''' <summary>UI theme: "Light" (default, PCL2 look) or "Dark".</summary>
         Public Property Theme As String = "Light"
 
+        ''' <summary>
+        ''' Download a missing Java runtime automatically. Moved out of the launch
+        ''' page and defaulted on: without a runtime nothing can start, so the
+        ''' launcher should fetch one rather than stopping with an error.
+        ''' </summary>
+        Public Property AutoDownloadJava As Boolean = True
+
         Public Shared ReadOnly Property ConfigDir As String
             Get
                 Return Path.Combine(
@@ -81,6 +88,9 @@ Namespace Lodestone.UI
                 cfg.AccessibilityOff = ReadBool(node, "accessibilityOff", cfg.AccessibilityOff)
                 Dim savedTheme = JsonAccess.StrPath(node, "theme")
                 If Not String.IsNullOrWhiteSpace(savedTheme) Then cfg.Theme = savedTheme.Trim()
+                ' Absent key keeps the default (True) so configs written before
+                ' this setting existed do not silently stop fetching Java.
+                cfg.AutoDownloadJava = ReadBool(node, "autoDownloadJava", cfg.AutoDownloadJava)
 
                 ' Only a saved value overrides the environment route. Reading an
                 ' absent or empty key must not blank out an id the env provided.
@@ -126,6 +136,7 @@ Namespace Lodestone.UI
                 node("forceChineseLanguage") = ForceChineseLanguage
                 node("accessibilityOff") = AccessibilityOff
                 node("theme") = If(Theme, "Light")
+                node("autoDownloadJava") = AutoDownloadJava
                 ' Always written, including empty: clearing the box has to persist,
                 ' otherwise deleting a bad id silently keeps it. Load() ignores an
                 ' empty value, so the environment route still applies.

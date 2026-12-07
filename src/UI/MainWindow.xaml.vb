@@ -236,6 +236,7 @@ Namespace Lodestone.UI
             TxtHeight.Text = _config.WindowHeight.ToString()
             ChkForceChinese.IsChecked = _config.ForceChineseLanguage
             ChkAccessibilityOff.IsChecked = _config.AccessibilityOff
+            If ChkAutoJavaSetting IsNot Nothing Then ChkAutoJavaSetting.IsChecked = _config.AutoDownloadJava
             ApplyTheme(_config.Theme)
 
             ' A saved id wins over whatever the environment supplied, because the
@@ -981,7 +982,7 @@ Namespace Lodestone.UI
             opts.MaxMemoryMb = If(inst.MemoryMb > 0, inst.MemoryMb, _config.MaxMemoryMb)
             opts.WindowWidth = If(inst.WindowWidth > 0, inst.WindowWidth, _config.WindowWidth)
             opts.WindowHeight = If(inst.WindowHeight > 0, inst.WindowHeight, _config.WindowHeight)
-            opts.AutoDownloadJava = If(ChkAutoJava.IsChecked.HasValue AndAlso ChkAutoJava.IsChecked.Value, True, False)
+            opts.AutoDownloadJava = _config.AutoDownloadJava
             opts.JavaRuntimeRoot = Path.Combine(_config.GameRoot, "runtime")
             ' Crash attribution scans this folder to name the offending mod.
             opts.ModsDirectory = inst.ModsDir
@@ -1054,7 +1055,7 @@ Namespace Lodestone.UI
                              End If
 
                              RunOnUi(Sub()
-                                         BtnStop.IsEnabled = True
+                                         ShowRunningPanel(True)
                                          LaunchProgress.Value = 100
                                          SetStatus("游戏运行中（" & result.JavaPath & "）")
                                      End Sub)
@@ -1072,7 +1073,7 @@ Namespace Lodestone.UI
 
         Private Sub OnGameExited(ev As GameExitEventArgs)
             RunOnUi(Sub()
-                        BtnStop.IsEnabled = False
+                        ShowRunningPanel(False)
                         LaunchProgress.Value = 0
                         If ev.LooksNormal Then
                             SetStatus("游戏已退出（退出码 " & ev.ExitCode & "）")
@@ -1624,6 +1625,9 @@ Namespace Lodestone.UI
             End If
             If ChkAccessibilityOff IsNot Nothing Then
                 _config.AccessibilityOff = ChkAccessibilityOff.IsChecked = True
+            End If
+            If ChkAutoJavaSetting IsNot Nothing Then
+                _config.AutoDownloadJava = ChkAutoJavaSetting.IsChecked = True
             End If
         End Sub
 
@@ -3002,6 +3006,54 @@ Namespace Lodestone.UI
             Return False
         End Function
 
+        ''' <summary>
+        ''' Show or hide the 结束游戏 row. Collapsed (not merely disabled) while
+        ''' nothing is running: a permanent dead button reads as a defect, and the
+        ''' Auto-sized row gives the space back when hidden.
+        ''' </summary>
+        Private Sub ShowRunningPanel(show As Boolean)
+            If PanelRunning Is Nothing Then Return
+            PanelRunning.Visibility = If(show, Visibility.Visible, Visibility.Collapsed)
+            If show Then
+                StartRunTimer()
+            Else
+                StopRunTimer()
+            End If
+        End Sub
+
+        ''' <summary>When the running game was started, for the elapsed-time label.</summary>
+        Private _runStartedAt As DateTime = DateTime.MinValue
+        Private _runTimer As System.Windows.Threading.DispatcherTimer = Nothing
+
+        Private Sub StartRunTimer()
+            _runStartedAt = DateTime.Now
+            If TxtRunTime IsNot Nothing Then TxtRunTime.Text = "已运行 00:00"
+            If _runTimer Is Nothing Then
+                _runTimer = New System.Windows.Threading.DispatcherTimer()
+                _runTimer.Interval = TimeSpan.FromSeconds(1)
+                AddHandler _runTimer.Tick, AddressOf OnRunTimerTick
+            End If
+            _runTimer.Start()
+        End Sub
+
+        Private Sub StopRunTimer()
+            If _runTimer IsNot Nothing Then _runTimer.Stop()
+            If TxtRunTime IsNot Nothing Then TxtRunTime.Text = "已运行 00:00"
+        End Sub
+
+        Private Sub OnRunTimerTick(sender As Object, e As EventArgs)
+            If TxtRunTime Is Nothing Then Return
+            If _runStartedAt = DateTime.MinValue Then Return
+            Dim elapsed = DateTime.Now - _runStartedAt
+            If elapsed.TotalHours >= 1 Then
+                TxtRunTime.Text = "已运行 " & CInt(elapsed.TotalHours).ToString("00") & ":" &
+                                  elapsed.Minutes.ToString("00") & ":" & elapsed.Seconds.ToString("00")
+            Else
+                TxtRunTime.Text = "已运行 " & elapsed.Minutes.ToString("00") & ":" &
+                                  elapsed.Seconds.ToString("00")
+            End If
+        End Sub
+
         Private Sub BeginWork()
             _busy = True
             BtnLaunch.IsEnabled = False
@@ -3025,7 +3077,7 @@ Namespace Lodestone.UI
                         Dim hasSelection = InstanceList.SelectedItem IsNot Nothing
                         BtnRenameInstance.IsEnabled = hasSelection
                         BtnDeleteInstance.IsEnabled = hasSelection
-                        If Not keepStopEnabled Then BtnStop.IsEnabled = False
+                        If Not keepStopEnabled Then ShowRunningPanel(False)
                     End Sub)
         End Sub
 
