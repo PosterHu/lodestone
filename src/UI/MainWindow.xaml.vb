@@ -181,6 +181,8 @@ Namespace Lodestone.UI
             AddHandler BtnSubPack.Click, Sub(s, e) ShowDownloadSection("pack")
             AddHandler TxtVersionSearch.TextChanged, Sub(s, e) RebuildYearGroups()
             AddHandler ComboVersionSort.SelectionChanged, Sub(s, e) RebuildYearGroups()
+            AddHandler BtnSegLog.Click, Sub(s, e) ShowMoreTab("log")
+            AddHandler BtnSegAccount.Click, Sub(s, e) ShowMoreTab("account")
             ' The drawers use a custom template without Expander's header
             ' ToggleButton, so the toggle is driven here instead.
             AddHandler ExpanderRelease.PreviewMouseLeftButtonUp, AddressOf OnDrawerHeaderClick
@@ -2474,6 +2476,20 @@ Namespace Lodestone.UI
                     "没有匹配的版本，换个关键词试试。",
                     "按年份折叠；点标题展开/收起，点卡片里的「安装」开始下载。")
             End If
+        End Sub
+
+        ''' <summary>
+        ''' Switch between the log and account panes on the more page. The prototype
+        ''' uses a segmented control instead of a tab strip, so the two panes are
+        ''' plain panels toggled here and MoreTabs is kept aligned for old handlers.
+        ''' </summary>
+        Private Sub ShowMoreTab(tab As String)
+            Dim showLog = (tab = "log")
+            PanelTabLog.Visibility = If(showLog, Visibility.Visible, Visibility.Collapsed)
+            PanelTabAccount.Visibility = If(showLog, Visibility.Collapsed, Visibility.Visible)
+            BtnSegLog.Tag = If(showLog, "on", Nothing)
+            BtnSegAccount.Tag = If(showLog, Nothing, "on")
+            If MoreTabs IsNot Nothing Then MoreTabs.SelectedIndex = If(showLog, 0, 1)
         End Sub
 
         ''' <summary>Collapse or expand one year section.</summary>
