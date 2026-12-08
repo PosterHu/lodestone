@@ -177,6 +177,7 @@ Namespace Lodestone.UI
             AddHandler InstanceList.SelectionChanged, AddressOf OnInstanceSelected
             AddHandler BtnModSearch.Click, AddressOf OnModSearchClick
             AddHandler BtnModRetry.Click, AddressOf OnModRetryClick
+            AddHandler BtnModGoLoader.Click, AddressOf OnModGoLoaderClick
             AddHandler TxtModQuery.TextChanged, AddressOf OnModQueryChanged
             AddHandler TxtModQuery.KeyDown, AddressOf OnModQueryKeyDown
             AddHandler DownloadTabs.SelectionChanged, AddressOf OnDownloadTabChanged
@@ -210,6 +211,7 @@ Namespace Lodestone.UI
             AddHandler BtnPackInstall.Click, AddressOf OnPackInstallClick
         AddHandler BtnExportPack.Click, AddressOf OnExportPackClick
             AddHandler BtnLoaderQuery.Click, AddressOf OnLoaderQueryClick
+            AddHandler BtnClearPickedMc.Click, AddressOf OnClearPickedMcClick
             AddHandler BtnLoaderInstall.Click, AddressOf OnLoaderInstallClick
             WireLoaderRows()
             AddHandler BtnSaveClientId.Click, AddressOf OnSaveClientIdClick
@@ -1362,17 +1364,83 @@ Namespace Lodestone.UI
 
         ''' <summary>A version card's 安装 button selects that version, then runs
         ''' the exact same install path as the main 安装此版本 button.</summary>
+        ''' <summary>
+        ''' A version card was clicked. It now SELECTS the version rather than
+        ''' installing immediately, because the loader rows below depend on it:
+        ''' the user picks a version, optionally a loader, then presses 开始下载.
+        ''' </summary>
         Private Sub VersionCardInstall_Click(sender As Object, e As RoutedEventArgs)
             Dim btn = TryCast(sender, Button)
-            If btn Is Nothing Then
-                Return
-            End If
+            If btn Is Nothing Then Return
             Dim choice = TryCast(btn.Tag, VersionChoice)
-            If choice Is Nothing Then
+            If choice Is Nothing Then Return
+
+            If choice.IsInstalled Then
+                ' Already present: selecting it is still useful (the loader rows can
+                ' add a loader on top), but say so instead of silently doing nothing.
+                ShowToast("「" & choice.Id & "」已经安装，选择它可以把加载器加在上面。", "warn")
+            End If
+            PickMinecraftVersion(choice)
+        End Sub
+
+        ' The version the user picked on the vanilla page; drives loader queries.
+        Private _pickedMc As VersionChoice = Nothing
+
+        ''' <summary>
+        ''' Select a Minecraft version: show its name in the picked row, reveal the
+        ''' six loader rows, and reset their state because the previous queries were
+        ''' for a different Minecraft version.
+        ''' </summary>
+        Private Sub PickMinecraftVersion(choice As VersionChoice)
+            If choice Is Nothing Then Return
+            _pickedMc = choice
+
+            If TxtPickedMc IsNot Nothing Then TxtPickedMc.Text = choice.Id
+            If PanelLoaderRows IsNot Nothing Then PanelLoaderRows.Visibility = Visibility.Visible
+            ' Collapse the long year list so the loader rows are reachable without
+            ' scrolling past hundreds of cards.
+            If PanelVersionList IsNot Nothing Then PanelVersionList.Visibility = Visibility.Collapsed
+
+            ResetLoaderStates()
+            UpdateLoaderSelText()
+            If TxtLoaderStatus IsNot Nothing Then
+                TxtLoaderStatus.Text = "已选择 Minecraft " & choice.Id &
+                                       "。可以只装原版，也可以点一个加载器再加装。"
+            End If
+        End Sub
+
+        ''' <summary>Restore the year list so the user can pick a different version.</summary>
+        Private Sub OnClearPickedMcClick(sender As Object, e As RoutedEventArgs)
+            _pickedMc = Nothing
+            _loaderPickedBuild = Nothing
+            _loaderRowKind = LoaderKind.Vanilla
+            If TxtPickedMc IsNot Nothing Then TxtPickedMc.Text = "尚未选择，先在下面点一个版本"
+            If PanelLoaderRows IsNot Nothing Then PanelLoaderRows.Visibility = Visibility.Collapsed
+            If PanelVersionList IsNot Nothing Then PanelVersionList.Visibility = Visibility.Visible
+            If PanelLoaderBuilds IsNot Nothing Then PanelLoaderBuilds.Visibility = Visibility.Collapsed
+            UpdateLoaderSelText()
+        End Sub
+
+        ''' <summary>
+        ''' Footer summary next to 开始下载, and the button's own enable state: it
+        ''' needs a picked Minecraft version before anything can happen.
+        ''' </summary>
+        Private Sub UpdateLoaderSelText()
+            If BtnLoaderInstall IsNot Nothing Then
+                BtnLoaderInstall.IsEnabled = (_pickedMc IsNot Nothing) AndAlso Not _busy
+            End If
+            If TxtLoaderSelText Is Nothing Then Return
+            If _pickedMc Is Nothing Then
+                TxtLoaderSelText.Text = "当前选择：未选择版本"
                 Return
             End If
-            VersionCombo.SelectedItem = choice
-            OnInstallClick(sender, e)
+            Dim text = "当前选择：Minecraft " & _pickedMc.Id
+            If _loaderPickedBuild IsNot Nothing Then
+                text &= " + " & _loaderPickedBuild.Kind.ToString() & " " & _loaderPickedBuild.LoaderVersion
+            Else
+                text &= "（不装加载器）"
+            End If
+            TxtLoaderSelText.Text = text
         End Sub
 
         ' ------------------------------------------------------------------
@@ -2377,23 +2445,40 @@ Namespace Lodestone.UI
         ''' Called when the download page's mod tab becomes visible: show the
         ''' popular list immediately so the page is never a blank prompt.
         ''' </summary>
+        ''' <summary>
+        ''' Show or hide the "go install a loader" shortcut on the mod page. It only
+        ''' appears when installing would fail for lack of a loader.
+        ''' </summary>
+        Private Sub ShowGoInstallLoader(show As Boolean)
+            If BtnModGoLoader Is Nothing Then Return
+            BtnModGoLoader.Visibility = If(show, Visibility.Visible, Visibility.Collapsed)
+        End Sub
+
+        ''' <summary>Jump to the merged download page so the user can add a loader.</summary>
+        Private Sub OnModGoLoaderClick(sender As Object, e As RoutedEventArgs)
+            NavigateTo("download", "vanilla")
+        End Sub
+
         Private Sub EnsurePopularModsLoaded()
             If _modPopularLoaded OrElse _busy Then Return
             Dim inst = CurrentInstance()
-            ' Say why the list is empty instead of leaving a blank page. A user who
-            ' has only a vanilla install sees nothing here and cannot tell whether
-            ' the page is broken or simply has no target yet.
+
+            ' Browsing does not need an instance: Modrinth's popular list is global.
+            ' Requiring one left a brand-new user staring at an empty page, so the
+            ' list now loads regardless and only INSTALLING is gated.
+            Dim canInstall = (inst IsNot Nothing AndAlso inst.HasLoader())
             If inst Is Nothing Then
-                TxtModStatus.Text = "还没有选中要安装到的实例。先在「启动」页新建或选中一个带模组的版本。"
-                BtnModRetry.Visibility = Visibility.Collapsed
-                Return
-            End If
-            If Not inst.HasLoader() Then
+                TxtModStatus.Text = "还没有选中实例 —— 可以先浏览热门 Mod；安装前需要在「启动」页选一个带加载器的版本。"
+                ShowGoInstallLoader(True)
+            ElseIf Not canInstall Then
                 TxtModStatus.Text = "当前实例「" & inst.DisplayName &
-                    "」是原版，没有模组加载器。先在「下载 → 加载器」装 Forge / NeoForge / Fabric，再回来选模组。"
-                BtnModRetry.Visibility = Visibility.Collapsed
-                Return
+                    "」是原版，装不了模组。可以先去装一个加载器，或先浏览热门 Mod。"
+                ShowGoInstallLoader(True)
+            Else
+                ShowGoInstallLoader(False)
             End If
+            BtnModInstall.IsEnabled = canInstall
+
             _modPopularLoaded = True
             _modQueryUsed = ""
             _modShowingPopular = True
@@ -2433,27 +2518,32 @@ Namespace Lodestone.UI
         ''' here and DownloadTabs (kept for legacy handlers) is kept in step.
         ''' </summary>
         Private Sub ShowDownloadSection(section As String)
-            PanelDlLoader.Visibility = If(section = "loader", Visibility.Visible, Visibility.Collapsed)
-            PanelDlVanilla.Visibility = If(section = "vanilla", Visibility.Visible, Visibility.Collapsed)
-            PanelDlMod.Visibility = If(section = "mod", Visibility.Visible, Visibility.Collapsed)
-            PanelDlPack.Visibility = If(section = "pack", Visibility.Visible, Visibility.Collapsed)
+            ' "加载器" no longer has its own page: loader selection lives inside the
+            ' vanilla page after a version is picked. The sub-nav keeps the entry but
+            ' routes it there, so there is exactly one UI for installing a version.
+            Dim effective = If(section = "loader", "vanilla", section)
+
+            PanelDlLoader.Visibility = Visibility.Collapsed
+            PanelDlVanilla.Visibility = If(effective = "vanilla", Visibility.Visible, Visibility.Collapsed)
+            PanelDlMod.Visibility = If(effective = "mod", Visibility.Visible, Visibility.Collapsed)
+            PanelDlPack.Visibility = If(effective = "pack", Visibility.Visible, Visibility.Collapsed)
 
             BtnSubLoader.Tag = If(section = "loader", "on", Nothing)
-            BtnSubVanilla.Tag = If(section = "vanilla", "on", Nothing)
-            BtnSubMod.Tag = If(section = "mod", "on", Nothing)
-            BtnSubPack.Tag = If(section = "pack", "on", Nothing)
+            BtnSubVanilla.Tag = If(effective = "vanilla" AndAlso section <> "loader", "on", Nothing)
+            BtnSubMod.Tag = If(effective = "mod", "on", Nothing)
+            BtnSubPack.Tag = If(effective = "pack", "on", Nothing)
 
             ' Keep the hidden tab control aligned so OnDownloadTabChanged still fires
             ' its side effects (mod popular list, target labels).
-            Dim idx = If(section = "vanilla", 0, If(section = "mod", 1, If(section = "pack", 2, 3)))
+            Dim idx = If(effective = "vanilla", 0, If(effective = "mod", 1, If(effective = "pack", 2, 3)))
             If DownloadTabs IsNot Nothing AndAlso DownloadTabs.SelectedIndex <> idx Then
                 DownloadTabs.SelectedIndex = idx
             End If
 
-            If section = "mod" Then
+            If effective = "mod" Then
                 RefreshModTarget()
                 EnsurePopularModsLoaded()
-            ElseIf section = "vanilla" Then
+            ElseIf effective = "vanilla" Then
                 ' The manifest load happens while the launcher page is showing, so
                 ' the year ItemsControl is measured at 0x0 and never generates item
                 ' containers. Assigning ItemsSource there is not enough: by the time
@@ -3383,17 +3473,17 @@ Namespace Lodestone.UI
                 Return
             End If
 
-            Dim mc = If(TxtLoaderMc.Text, "").Trim()
+            Dim mc = If(_pickedMc IsNot Nothing, _pickedMc.Id, "").Trim()
             If mc.Length = 0 Then
-                Dim inst = CurrentInstance()
-                If inst IsNot Nothing Then
-                    mc = MinecraftVersionOf(inst)
-                    TxtLoaderMc.Text = mc
-                End If
+                ' The merged page hides the loader rows until a version is picked, so
+                ' this is a defensive branch rather than a normal path.
+                If TxtLoaderMc IsNot Nothing Then mc = If(TxtLoaderMc.Text, "").Trim()
             End If
             If mc.Length = 0 Then
-                SetLoaderState(kind, "请先填版本")
-                TxtLoaderStatus.Text = "请先填写 Minecraft 版本，例如 1.20.1。"
+                SetLoaderState(kind, "请先选版本")
+                If TxtLoaderStatus IsNot Nothing Then
+                    TxtLoaderStatus.Text = "先在下面的列表里点一个 Minecraft 版本。"
+                End If
                 Return
             End If
 
@@ -3462,8 +3552,9 @@ Namespace Lodestone.UI
             _loaderRowKind = build.Kind
             SetLoaderState(build.Kind, build.LoaderVersion)
             PanelLoaderBuilds.Visibility = Visibility.Collapsed
+            UpdateLoaderSelText()
             TxtLoaderStatus.Text = "已选择 " & build.Kind.ToString() & " " & build.LoaderVersion &
-                                   "。点「开始下载」安装。"
+                                   "。点「开始下载」一次装好原版 + 加载器。"
         End Sub
 
         Private Sub OnLoaderClearClick(sender As Object, e As RoutedEventArgs)
@@ -3472,7 +3563,8 @@ Namespace Lodestone.UI
             _loaderRowKind = LoaderKind.Vanilla
             PanelLoaderBuilds.Visibility = Visibility.Collapsed
             LoaderBuildCombo.ItemsSource = Nothing
-            TxtLoaderStatus.Text = "已清除加载器选择。"
+            UpdateLoaderSelText()
+            TxtLoaderStatus.Text = "已清除加载器选择，将只安装原版。"
         End Sub
 
         ' ------------------------------------------------------------------
@@ -3526,64 +3618,117 @@ Namespace Lodestone.UI
                      End Sub)
         End Sub
 
+        ''' <summary>
+        ''' The single 开始下载 action on the merged page: install the picked
+        ''' Minecraft version, then the chosen loader if there is one.
+        '''
+        ''' No loader chosen is the normal case, not an error — the button must still
+        ''' install vanilla. ReportFailure covers the crash path so a bad directory
+        ''' surfaces as text instead of killing the process.
+        ''' </summary>
         Private Sub OnLoaderInstallClick(sender As Object, e As RoutedEventArgs)
             If _busy Then Return
-            ' The panel's 开始下载 uses the build confirmed in a row; the old flow
-            ' (pick in the combo, press install) still works via the fallback.
-            Dim build = _loaderPickedBuild
-            If build Is Nothing Then build = TryCast(LoaderBuildCombo.SelectedItem, LoaderBuild)
-            If build Is Nothing Then
-                TxtLoaderStatus.Text = "先点一个加载器，选好版本，再点「开始下载」。"
+
+            If _pickedMc Is Nothing Then
+                If TxtLoaderStatus IsNot Nothing Then
+                    TxtLoaderStatus.Text = "先在下面的列表里点一个 Minecraft 版本。"
+                End If
+                ShowToast("请先选择一个 Minecraft 版本", "warn")
                 Return
+            End If
+
+            ' A build can come from a row pick, or from the combo when the picker is
+            ' open but 使用此版本 was never pressed.
+            Dim build = _loaderPickedBuild
+            If build Is Nothing AndAlso PanelLoaderBuilds IsNot Nothing AndAlso
+               PanelLoaderBuilds.Visibility = Visibility.Visible Then
+                build = TryCast(LoaderBuildCombo.SelectedItem, LoaderBuild)
             End If
 
             CaptureSettingsFromUi()
             If Not RequireWritableGameRoot() Then Return
+
             Dim root = _config.GameRoot
-            Dim mc = build.MinecraftVersion
+            Dim mc = _pickedMc.Id
+            Dim loaderLabel = If(build Is Nothing, "", build.Kind.ToString() & " " & build.LoaderVersion)
 
             BeginWork()
             BtnLoaderInstall.IsEnabled = False
-            TxtLoaderStatus.Text = "安装 " & build.Kind.ToString() & " " & build.LoaderVersion & "…"
-            AppendDownloadLog("[加载器] 安装 " & build.Kind.ToString() & " " & build.LoaderVersion & " 到 " & mc)
+            If TxtLoaderStatus IsNot Nothing Then
+                TxtLoaderStatus.Text = If(build Is Nothing,
+                    "正在安装原版 " & mc & "…",
+                    "正在安装原版 " & mc & "，随后安装 " & loaderLabel & "…")
+            End If
+            AppendDownloadLog("[下载] 开始：" & mc & If(build Is Nothing, "", " + " & loaderLabel))
+
+            ' Progress must be visible: drive the shared status line and progress bar
+            ' directly. An earlier build hid them in a zero-sized container and the
+            ' install looked like it did nothing.
+            Report(2, "准备安装 " & mc)
 
             Task.Run(Sub()
                          Try
                              Dim layout As New GameLayout(root)
+                             Dim bootstrap As New VersionBootstrap(layout)
 
-                             ' LoaderInstaller refuses without the vanilla parent,
-                             ' so it is installed on demand instead of failing with
-                             ' "请先安装原版".
-                             If Not EnsureVanillaInstalled(layout, mc, CancellationToken.None,
-                                                           Sub(p, msg) RunOnUi(Sub() TxtLoaderStatus.Text = msg)) Then
+                             Report(5, "获取版本描述 " & mc)
+                             Dim jsonPath = bootstrap.EnsureVersionJson(mc, CancellationToken.None,
+                                 Sub(p, msg) Report(5 + p * 0.15, msg))
+                             If String.IsNullOrEmpty(jsonPath) Then
+                                 FinishWork("无法获取 " & mc & " 的描述文件，安装中止。")
+                                 RunOnUi(Sub() ShowToast("无法获取版本描述，请检查网络", "err"))
                                  Return
                              End If
 
-                             Dim li As New LoaderInstaller(layout)
-                             Dim r = li.Install(build, CancellationToken.None,
-                                                Sub(p, msg) RunOnUi(Sub() TxtLoaderStatus.Text = msg))
-                             If r Is Nothing OrElse Not r.Success Then
-                                 RunOnUi(Sub() TxtLoaderStatus.Text = "安装失败：" &
-                                                                    If(r Is Nothing, "未知原因", r.Message))
-                                 AppendDownloadLog("[加载器] 失败：" & If(r Is Nothing, "", r.Message))
+                             Report(20, "安装原版 " & mc)
+                             Dim installer As New VanillaInstaller(layout)
+                             Dim vanilla = installer.Install(mc, CancellationToken.None,
+                                                             Sub(p, msg) Report(20 + p * 0.5, msg))
+                             If vanilla Is Nothing OrElse Not vanilla.Success Then
+                                 Dim why = If(vanilla Is Nothing, "未知原因", vanilla.Message)
+                                 FinishWork("原版安装失败：" & why)
+                                 RunOnUi(Sub() ShowToast("原版安装失败：" & why, "err"))
                                  Return
                              End If
+                             AppendDownloadLog("[下载] 原版完成：库 " & vanilla.LibraryCount &
+                                               "，资源 " & vanilla.AssetCount)
 
-                             Dim finalName = If(String.IsNullOrEmpty(r.VersionId), "", r.VersionId)
+                             Dim finalName = mc
+                             If build IsNot Nothing Then
+                                 Report(72, "安装 " & loaderLabel)
+                                 Dim li As New LoaderInstaller(layout)
+                                 Dim r = li.Install(build, CancellationToken.None,
+                                                    Sub(p, msg) Report(72 + p * 0.26, msg))
+                                 If r Is Nothing OrElse Not r.Success Then
+                                     Dim why = If(r Is Nothing, "未知原因", r.Message)
+                                     FinishWork("加载器安装失败：" & why)
+                                     RunOnUi(Sub() ShowToast("加载器安装失败：" & why, "err"))
+                                     Return
+                                 End If
+                                 If Not String.IsNullOrEmpty(r.VersionId) Then finalName = r.VersionId
+                                 AppendDownloadLog("[下载] 加载器完成：" & r.Message)
+                             End If
+
                              RunOnUi(Sub()
                                          ScanInstances()
-                                         If finalName <> "" Then
-                                             Dim found = _instances.Find(Function(x) String.Equals(x.Name, finalName, StringComparison.OrdinalIgnoreCase))
-                                             If found IsNot Nothing Then InstanceList.SelectedItem = found
-                                         End If
-                                         TxtLoaderStatus.Text = "安装完成：" & r.Message
+                                         Dim found = _instances.Find(
+                                             Function(x) String.Equals(x.Name, finalName, StringComparison.OrdinalIgnoreCase))
+                                         If found IsNot Nothing Then InstanceList.SelectedItem = found
                                      End Sub)
-                             AppendDownloadLog("[加载器] 完成：" & r.Message)
+
+                             Dim done = "安装完成：" & finalName
+                             If build Is Nothing Then done &= "（原版，未装加载器）"
+                             FinishWork(done)
+                             RunOnUi(Sub() ShowToast(done, "ok"))
+                         Catch ex As OperationCanceledException
+                             FinishWork("安装已取消。")
                          Catch ex As Exception
-                             RunOnUi(Sub() TxtLoaderStatus.Text = "安装出错：" & ex.Message)
-                             AppendDownloadLog("[加载器] 异常：" & ex.ToString())
+                             ReportFailure("安装失败", ex, root)
+                             RunOnUi(Sub() ShowToast("安装失败：" & ex.Message, "err"))
                          Finally
-                             RunOnUi(Sub() BtnLoaderInstall.IsEnabled = True)
+                             RunOnUi(Sub()
+                                         BtnLoaderInstall.IsEnabled = (_pickedMc IsNot Nothing)
+                                     End Sub)
                              EndWork()
                          End Try
                      End Sub)

@@ -903,354 +903,27 @@
 
                     <Grid Grid.Row="1">
 
-                        <!-- ===================== LOADER ===================== -->
-                        <Grid x:Name="PanelDlLoader">
+                        <!-- ===================== VANILLA + LOADERS (merged) ===================== -->
+                        <Grid x:Name="PanelDlVanilla">
                             <Grid.RowDefinitions>
                                 <RowDefinition Height="*" />
                                 <RowDefinition Height="Auto" />
                             </Grid.RowDefinitions>
+
                             <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
                                 <StackPanel Margin="24,20,24,20">
-                                    <TextBlock Text="下载 / 加载器" FontSize="11"
-                                               Foreground="{DynamicResource TextMutedBrush}" />
-                                    <Grid Margin="0,2,0,16">
-                                        <StackPanel>
-                                            <TextBlock Text="安装加载器" FontSize="20" FontWeight="Bold"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <TextBlock Text="加载器建立在已安装的原版之上"
-                                                       Style="{StaticResource PclSub}" Margin="0,2,0,0" />
-                                        </StackPanel>
-                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
-                                                    VerticalAlignment="Bottom">
-                                            <TextBlock Text="Minecraft" Style="{StaticResource PclSub}"
-                                                       VerticalAlignment="Center" Margin="0,0,8,0" />
-                                            <ComboBox x:Name="LoaderMcCombo" Width="120"
-                                                      Style="{StaticResource PclComboBox}"
-                                                      ItemContainerStyle="{StaticResource PclComboBoxItem}" />
-                                        </StackPanel>
-                                    </Grid>
-
-                                    <!-- the loader rows -->
-                                    <Button x:Name="BtnLoaderRowForge" Style="{StaticResource PclLoaderRow}">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <Border Style="{StaticResource PclLoaderIcon}">
-                                                <TextBlock Text="F" FontSize="13" FontWeight="Bold"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            </Border>
-                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock Text="Forge" FontSize="13" FontWeight="Bold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                                                <TextBlock x:Name="TxtLoaderStateForge" Text="可以安装" FontSize="11"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                                           Margin="0,2,0,0" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="2" Orientation="Horizontal"
-                                                        VerticalAlignment="Center" Margin="0,0,10,0">
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Border x:Name="SigForge1" Width="4" Height="5" CornerRadius="1"
-                                                            Background="{DynamicResource NeutralBrush}"
-                                                            VerticalAlignment="Bottom" />
-                                                    <Border x:Name="SigForge2" Width="4" Height="8" CornerRadius="1"
-                                                            Background="{DynamicResource NeutralBrush}"
-                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
-                                                    <Border x:Name="SigForge3" Width="4" Height="11" CornerRadius="1"
-                                                            Background="{DynamicResource NeutralBrush}"
-                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
-                                                </StackPanel>
-                                                <TextBlock x:Name="TxtSigForge" Text="可添加" FontSize="10" FontWeight="Bold"
-                                                           VerticalAlignment="Center" Margin="5,0,0,0"
-                                                           Foreground="{DynamicResource TextMutedBrush}" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="2" Orientation="Horizontal"
-                                                        VerticalAlignment="Center" Margin="0,0,10,0">
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Border x:Name="SigNeoForge1" Width="4" Height="5" CornerRadius="1"
-                                                            Background="{DynamicResource NeutralBrush}"
-                                                            VerticalAlignment="Bottom" />
-                                                    <Border x:Name="SigNeoForge2" Width="4" Height="8" CornerRadius="1"
-                                                            Background="{DynamicResource NeutralBrush}"
-                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
-                                                    <Border x:Name="SigNeoForge3" Width="4" Height="11" CornerRadius="1"
-                                                            Background="{DynamicResource NeutralBrush}"
-                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
-                                                </StackPanel>
-                                                <TextBlock x:Name="TxtSigNeoForge" Text="可添加" FontSize="10" FontWeight="Bold"
-                                                           VerticalAlignment="Center" Margin="5,0,0,0"
-                                                           Foreground="{DynamicResource TextMutedBrush}" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="2" Orientation="Horizontal"
-                                                        VerticalAlignment="Center" Margin="0,0,10,0">
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Border x:Name="SigFabric1" Width="4" Height="5" CornerRadius="1"
-                                                            Background="{DynamicResource NeutralBrush}"
-                                                            VerticalAlignment="Bottom" />
-                                                    <Border x:Name="SigFabric2" Width="4" Height="8" CornerRadius="1"
-                                                            Background="{DynamicResource NeutralBrush}"
-                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
-                                                    <Border x:Name="SigFabric3" Width="4" Height="11" CornerRadius="1"
-                                                            Background="{DynamicResource NeutralBrush}"
-                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
-                                                </StackPanel>
-                                                <TextBlock x:Name="TxtSigFabric" Text="可添加" FontSize="10" FontWeight="Bold"
-                                                           VerticalAlignment="Center" Margin="5,0,0,0"
-                                                           Foreground="{DynamicResource TextMutedBrush}" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="2" Orientation="Horizontal"
-                                                        VerticalAlignment="Center" Margin="0,0,10,0">
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Border x:Name="SigQuilt1" Width="4" Height="5" CornerRadius="1"
-                                                            Background="{DynamicResource NeutralBrush}"
-                                                            VerticalAlignment="Bottom" />
-                                                    <Border x:Name="SigQuilt2" Width="4" Height="8" CornerRadius="1"
-                                                            Background="{DynamicResource NeutralBrush}"
-                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
-                                                    <Border x:Name="SigQuilt3" Width="4" Height="11" CornerRadius="1"
-                                                            Background="{DynamicResource NeutralBrush}"
-                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
-                                                </StackPanel>
-                                                <TextBlock x:Name="TxtSigQuilt" Text="可添加" FontSize="10" FontWeight="Bold"
-                                                           VerticalAlignment="Center" Margin="5,0,0,0"
-                                                           Foreground="{DynamicResource TextMutedBrush}" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="2" Orientation="Horizontal"
-                                                        VerticalAlignment="Center" Margin="0,0,10,0">
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Border x:Name="SigOptiFine1" Width="4" Height="5" CornerRadius="1"
-                                                            Background="{DynamicResource NeutralBrush}"
-                                                            VerticalAlignment="Bottom" />
-                                                    <Border x:Name="SigOptiFine2" Width="4" Height="8" CornerRadius="1"
-                                                            Background="{DynamicResource NeutralBrush}"
-                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
-                                                    <Border x:Name="SigOptiFine3" Width="4" Height="11" CornerRadius="1"
-                                                            Background="{DynamicResource NeutralBrush}"
-                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
-                                                </StackPanel>
-                                                <TextBlock x:Name="TxtSigOptiFine" Text="可添加" FontSize="10" FontWeight="Bold"
-                                                           VerticalAlignment="Center" Margin="5,0,0,0"
-                                                           Foreground="{DynamicResource TextMutedBrush}" />
-                                            </StackPanel>
-                                            <StackPanel Grid.Column="2" Orientation="Horizontal"
-                                                        VerticalAlignment="Center" Margin="0,0,10,0">
-                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                                    <Border x:Name="SigLiteLoader1" Width="4" Height="5" CornerRadius="1"
-                                                            Background="{DynamicResource NeutralBrush}"
-                                                            VerticalAlignment="Bottom" />
-                                                    <Border x:Name="SigLiteLoader2" Width="4" Height="8" CornerRadius="1"
-                                                            Background="{DynamicResource NeutralBrush}"
-                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
-                                                    <Border x:Name="SigLiteLoader3" Width="4" Height="11" CornerRadius="1"
-                                                            Background="{DynamicResource NeutralBrush}"
-                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
-                                                </StackPanel>
-                                                <TextBlock x:Name="TxtSigLiteLoader" Text="可添加" FontSize="10" FontWeight="Bold"
-                                                           VerticalAlignment="Center" Margin="5,0,0,0"
-                                                           Foreground="{DynamicResource TextMutedBrush}" />
-                                            </StackPanel>
-                                            <TextBlock Grid.Column="3" Text="›" FontSize="14"
-                                                       VerticalAlignment="Center" Margin="10,0,0,0"
-                                                       Foreground="{DynamicResource TextMutedBrush}" />
-                                        </Grid>
-                                    </Button>
-
-                                    <Button x:Name="BtnLoaderRowNeoForge" Style="{StaticResource PclLoaderRow}">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <Border Style="{StaticResource PclLoaderIcon}">
-                                                <TextBlock Text="N" FontSize="13" FontWeight="Bold"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            </Border>
-                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock Text="NeoForge" FontSize="13" FontWeight="Bold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                                                <TextBlock x:Name="TxtLoaderStateNeoForge" Text="可以安装" FontSize="11"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                                           Margin="0,2,0,0" />
-                                            </StackPanel>
-                                            <TextBlock Grid.Column="3" Text="›" FontSize="14"
-                                                       VerticalAlignment="Center" Margin="10,0,0,0"
-                                                       Foreground="{DynamicResource TextMutedBrush}" />
-                                        </Grid>
-                                    </Button>
-
-                                    <Button x:Name="BtnLoaderRowFabric" Style="{StaticResource PclLoaderRow}">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <Border Style="{StaticResource PclLoaderIcon}">
-                                                <TextBlock Text="Fa" FontSize="12" FontWeight="Bold"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            </Border>
-                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock Text="Fabric" FontSize="13" FontWeight="Bold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                                                <TextBlock x:Name="TxtLoaderStateFabric" Text="可以安装" FontSize="11"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                                           Margin="0,2,0,0" />
-                                            </StackPanel>
-                                            <TextBlock Grid.Column="3" Text="›" FontSize="14"
-                                                       VerticalAlignment="Center" Margin="10,0,0,0"
-                                                       Foreground="{DynamicResource TextMutedBrush}" />
-                                        </Grid>
-                                    </Button>
-
-                                    <Button x:Name="BtnLoaderRowQuilt" Style="{StaticResource PclLoaderRow}">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <Border Style="{StaticResource PclLoaderIcon}">
-                                                <TextBlock Text="Q" FontSize="13" FontWeight="Bold"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            </Border>
-                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock Text="Quilt" FontSize="13" FontWeight="Bold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                                                <TextBlock x:Name="TxtLoaderStateQuilt" Text="可以安装" FontSize="11"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                                           Margin="0,2,0,0" />
-                                            </StackPanel>
-                                            <TextBlock Grid.Column="3" Text="›" FontSize="14"
-                                                       VerticalAlignment="Center" Margin="10,0,0,0"
-                                                       Foreground="{DynamicResource TextMutedBrush}" />
-                                        </Grid>
-                                    </Button>
-
-                                    <Button x:Name="BtnLoaderRowOptiFine" Style="{StaticResource PclLoaderRow}">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <Border Style="{StaticResource PclLoaderIcon}">
-                                                <TextBlock Text="O" FontSize="13" FontWeight="Bold"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            </Border>
-                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock Text="OptiFine" FontSize="13" FontWeight="Bold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                                                <TextBlock x:Name="TxtLoaderStateOptiFine" Text="可以安装" FontSize="11"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                                           Margin="0,2,0,0" />
-                                            </StackPanel>
-                                            <TextBlock Grid.Column="3" Text="›" FontSize="14"
-                                                       VerticalAlignment="Center" Margin="10,0,0,0"
-                                                       Foreground="{DynamicResource TextMutedBrush}" />
-                                        </Grid>
-                                    </Button>
-
-                                    <Button x:Name="BtnLoaderRowLiteLoader" Style="{StaticResource PclLoaderRow}">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="*" />
-                                                <ColumnDefinition Width="Auto" />
-                                                <ColumnDefinition Width="Auto" />
-                                            </Grid.ColumnDefinitions>
-                                            <Border Style="{StaticResource PclLoaderIcon}">
-                                                <TextBlock Text="L" FontSize="13" FontWeight="Bold"
-                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
-                                            </Border>
-                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
-                                                <TextBlock Text="LiteLoader" FontSize="13" FontWeight="Bold"
-                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
-                                                <TextBlock x:Name="TxtLoaderStateLiteLoader" Text="可以安装" FontSize="11"
-                                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                                           Margin="0,2,0,0" />
-                                            </StackPanel>
-                                            <TextBlock Grid.Column="3" Text="›" FontSize="14"
-                                                       VerticalAlignment="Center" Margin="10,0,0,0"
-                                                       Foreground="{DynamicResource TextMutedBrush}" />
-                                        </Grid>
-                                    </Button>
-
-                                    <!-- expanded version picker (.cfg) -->
-                                    <Border x:Name="PanelLoaderBuilds" Style="{StaticResource PclCard}"
-                                            Background="{DynamicResource CardAltBackgroundBrush}"
-                                            Margin="0,4,0,0" Padding="14,16" Visibility="Collapsed">
-                                        <StackPanel>
-                                            <TextBlock x:Name="TxtLoaderBuildTitle" Text="选择版本"
-                                                       FontSize="12" FontWeight="Bold"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                       Margin="0,0,0,10" />
-                                            <StackPanel Orientation="Horizontal">
-                                                <ComboBox x:Name="LoaderBuildCombo" Width="180" Height="32"
-                                                          Style="{StaticResource PclComboBox}"
-                                                          ItemContainerStyle="{StaticResource PclComboBoxItem}"
-                                                          DisplayMemberPath="LoaderVersion" />
-                                                <Button x:Name="BtnLoaderPick" Content="使用此版本"
-                                                        Style="{StaticResource PclPrimaryButton}"
-                                                        Margin="10,0,0,0" />
-                                                <Button x:Name="BtnLoaderClear" Content="清除选择"
-                                                        Style="{StaticResource PclButton}"
-                                                        Margin="8,0,0,0" />
-                                            </StackPanel>
-                                        </StackPanel>
-                                    </Border>
-
-                                    <TextBlock x:Name="TxtLoaderStatus" Text=""
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               FontSize="11" Margin="0,12,0,0" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </ScrollViewer>
-
-                            <!-- sticky action bar -->
-                            <Border Grid.Row="1" Background="{DynamicResource NavBackgroundBrush}"
-                                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0"
-                                    Padding="24,12">
-                                <Grid>
-                                    <TextBlock x:Name="TxtLoaderSelText" Text="当前选择：未选择"
-                                               FontSize="12" VerticalAlignment="Center"
-                                               Foreground="{DynamicResource TextSecondaryBrush}" />
-                                    <Button x:Name="BtnLoaderInstall" Content="开始下载"
-                                            Style="{StaticResource PclPrimaryButton}"
-                                            HorizontalAlignment="Right" Padding="20,9" FontSize="13"
-                                            IsEnabled="False" />
-                                </Grid>
-                            </Border>
-                        </Grid>
-
-                        <!-- ===================== VANILLA ===================== -->
-                        <Grid x:Name="PanelDlVanilla" Visibility="Collapsed">
-                            <ScrollViewer VerticalScrollBarVisibility="Auto">
-                                <StackPanel Margin="24,20,24,20">
-                                    <TextBlock Text="下载 / 原版" FontSize="11"
+                                    <TextBlock Text="下载 / 原版游戏" FontSize="11"
                                                Foreground="{DynamicResource TextMutedBrush}" />
                                     <Grid Margin="0,2,0,16">
                                         <StackPanel>
                                             <StackPanel Orientation="Horizontal">
-                                                <TextBlock Text="原版" FontSize="20" FontWeight="Bold"
+                                                <TextBlock Text="原版游戏" FontSize="20" FontWeight="Bold"
                                                            Foreground="{DynamicResource TextPrimaryBrush}" />
                                                 <TextBlock x:Name="TxtVanillaCount" Text=""
                                                            Style="{StaticResource PclSub}"
                                                            VerticalAlignment="Bottom" Margin="10,0,0,4" />
                                             </StackPanel>
-                                            <TextBlock Text="按年份折叠，搜索快速定位"
+                                            <TextBlock Text="选一个版本，再按需勾选加载器，一次装完"
                                                        Style="{StaticResource PclSub}" Margin="0,2,0,0" />
                                         </StackPanel>
                                         <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
@@ -1269,22 +942,326 @@
                                         </StackPanel>
                                     </Grid>
 
+                                    <!-- chosen version row, mirroring the reference's input row -->
+                                    <Border Style="{StaticResource PclCard}" Padding="12,10" Margin="0,0,0,12">
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <Border Width="34" Height="34" CornerRadius="6"
+                                                    Background="{DynamicResource CardAltBackgroundBrush}"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock Text="M" FontSize="13" FontWeight="Bold"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0,12,0" VerticalAlignment="Center">
+                                                <TextBlock Text="已选版本" FontSize="10"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                                <TextBlock x:Name="TxtPickedMc" Text="尚未选择，先在下面点一个版本"
+                                                           FontSize="14" FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            </StackPanel>
+                                            <Button x:Name="BtnClearPickedMc" Grid.Column="2" Content="清除"
+                                                    Style="{StaticResource PclButton}" FontSize="11"
+                                                    Padding="10,4" VerticalAlignment="Center" />
+                                        </Grid>
+                                    </Border>
+
                                     <TextBlock x:Name="TxtVanillaHint" Text="正在加载版本列表…"
                                                Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
                                                Margin="0,0,0,10" TextWrapping="Wrap" />
 
-                                    <!-- year groups, filled by code. The explicit
-                                         ItemsPanel is not cosmetic: a bare ItemsControl
-                                         measures its items at zero height inside a
-                                         StackPanel, so every year section rendered as
-                                         an empty card no matter what the data said. -->
-                                    <ItemsControl x:Name="YearGroups" ItemTemplate="{StaticResource YearGroupTemplate}">
-                                        <ItemsControl.ItemsPanel>
-                                            <ItemsPanelTemplate>
-                                                <StackPanel Orientation="Vertical" />
-                                            </ItemsPanelTemplate>
-                                        </ItemsControl.ItemsPanel>
-                                    </ItemsControl>
+                                    <!-- year groups; collapses once a version is picked so the
+                                         loader rows below stay reachable -->
+                                    <StackPanel x:Name="PanelVersionList">
+                                        <ItemsControl x:Name="YearGroups"
+                                                      ItemTemplate="{StaticResource YearGroupTemplate}">
+                                            <ItemsControl.ItemsPanel>
+                                                <ItemsPanelTemplate>
+                                                    <StackPanel Orientation="Vertical" />
+                                                </ItemsPanelTemplate>
+                                            </ItemsControl.ItemsPanel>
+                                        </ItemsControl>
+                                    </StackPanel>
+
+                                    <!-- loader rows: hidden until a version is chosen, so the
+                                         page never shows a loader list for "no version" -->
+                                    <StackPanel x:Name="PanelLoaderRows" Visibility="Collapsed" Margin="0,4,0,0">
+                                        <TextBlock Text="加载器（可不选，直接装原版）" FontSize="12" FontWeight="Bold"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   Margin="0,0,0,8" />
+
+                                        <Button x:Name="BtnLoaderRowForge" Style="{StaticResource PclLoaderRow}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Style="{StaticResource PclLoaderIcon}">
+                                                    <TextBlock Text="F" FontSize="13" FontWeight="Bold"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="Forge" FontSize="13" FontWeight="Bold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <TextBlock x:Name="TxtLoaderStateForge" Text="可以添加" FontSize="11"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               Margin="0,2,0,0" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                            VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Border x:Name="SigForge1" Width="4" Height="5" CornerRadius="1"
+                                                                Background="{DynamicResource NeutralBrush}" VerticalAlignment="Bottom" />
+                                                        <Border x:Name="SigForge2" Width="4" Height="8" CornerRadius="1"
+                                                                Background="{DynamicResource NeutralBrush}" VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                        <Border x:Name="SigForge3" Width="4" Height="11" CornerRadius="1"
+                                                                Background="{DynamicResource NeutralBrush}" VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                    </StackPanel>
+                                                    <TextBlock x:Name="TxtSigForge" Text="可添加" FontSize="10" FontWeight="Bold"
+                                                               VerticalAlignment="Center" Margin="5,0,0,0"
+                                                               Foreground="{DynamicResource TextMutedBrush}" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="3" Text="›" FontSize="14"
+                                                           VerticalAlignment="Center" Margin="10,0,0,0"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                            </Grid>
+                                        </Button>
+
+                                        <Button x:Name="BtnLoaderRowNeoForge" Style="{StaticResource PclLoaderRow}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Style="{StaticResource PclLoaderIcon}">
+                                                    <TextBlock Text="N" FontSize="13" FontWeight="Bold"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="NeoForge" FontSize="13" FontWeight="Bold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <TextBlock x:Name="TxtLoaderStateNeoForge" Text="可以添加" FontSize="11"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               Margin="0,2,0,0" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                            VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Border x:Name="SigNeoForge1" Width="4" Height="5" CornerRadius="1"
+                                                                Background="{DynamicResource NeutralBrush}" VerticalAlignment="Bottom" />
+                                                        <Border x:Name="SigNeoForge2" Width="4" Height="8" CornerRadius="1"
+                                                                Background="{DynamicResource NeutralBrush}" VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                        <Border x:Name="SigNeoForge3" Width="4" Height="11" CornerRadius="1"
+                                                                Background="{DynamicResource NeutralBrush}" VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                    </StackPanel>
+                                                    <TextBlock x:Name="TxtSigNeoForge" Text="可添加" FontSize="10" FontWeight="Bold"
+                                                               VerticalAlignment="Center" Margin="5,0,0,0"
+                                                               Foreground="{DynamicResource TextMutedBrush}" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="3" Text="›" FontSize="14"
+                                                           VerticalAlignment="Center" Margin="10,0,0,0"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                            </Grid>
+                                        </Button>
+
+                                        <Button x:Name="BtnLoaderRowFabric" Style="{StaticResource PclLoaderRow}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Style="{StaticResource PclLoaderIcon}">
+                                                    <TextBlock Text="Fa" FontSize="12" FontWeight="Bold"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="Fabric" FontSize="13" FontWeight="Bold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <TextBlock x:Name="TxtLoaderStateFabric" Text="可以添加" FontSize="11"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               Margin="0,2,0,0" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                            VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Border x:Name="SigFabric1" Width="4" Height="5" CornerRadius="1"
+                                                                Background="{DynamicResource NeutralBrush}" VerticalAlignment="Bottom" />
+                                                        <Border x:Name="SigFabric2" Width="4" Height="8" CornerRadius="1"
+                                                                Background="{DynamicResource NeutralBrush}" VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                        <Border x:Name="SigFabric3" Width="4" Height="11" CornerRadius="1"
+                                                                Background="{DynamicResource NeutralBrush}" VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                    </StackPanel>
+                                                    <TextBlock x:Name="TxtSigFabric" Text="可添加" FontSize="10" FontWeight="Bold"
+                                                               VerticalAlignment="Center" Margin="5,0,0,0"
+                                                               Foreground="{DynamicResource TextMutedBrush}" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="3" Text="›" FontSize="14"
+                                                           VerticalAlignment="Center" Margin="10,0,0,0"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                            </Grid>
+                                        </Button>
+
+                                        <Button x:Name="BtnLoaderRowQuilt" Style="{StaticResource PclLoaderRow}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Style="{StaticResource PclLoaderIcon}">
+                                                    <TextBlock Text="Q" FontSize="13" FontWeight="Bold"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="Quilt" FontSize="13" FontWeight="Bold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <TextBlock x:Name="TxtLoaderStateQuilt" Text="可以添加" FontSize="11"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               Margin="0,2,0,0" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                            VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Border x:Name="SigQuilt1" Width="4" Height="5" CornerRadius="1"
+                                                                Background="{DynamicResource NeutralBrush}" VerticalAlignment="Bottom" />
+                                                        <Border x:Name="SigQuilt2" Width="4" Height="8" CornerRadius="1"
+                                                                Background="{DynamicResource NeutralBrush}" VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                        <Border x:Name="SigQuilt3" Width="4" Height="11" CornerRadius="1"
+                                                                Background="{DynamicResource NeutralBrush}" VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                    </StackPanel>
+                                                    <TextBlock x:Name="TxtSigQuilt" Text="可添加" FontSize="10" FontWeight="Bold"
+                                                               VerticalAlignment="Center" Margin="5,0,0,0"
+                                                               Foreground="{DynamicResource TextMutedBrush}" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="3" Text="›" FontSize="14"
+                                                           VerticalAlignment="Center" Margin="10,0,0,0"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                            </Grid>
+                                        </Button>
+
+                                        <Button x:Name="BtnLoaderRowOptiFine" Style="{StaticResource PclLoaderRow}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Style="{StaticResource PclLoaderIcon}">
+                                                    <TextBlock Text="O" FontSize="13" FontWeight="Bold"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="OptiFine" FontSize="13" FontWeight="Bold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <TextBlock x:Name="TxtLoaderStateOptiFine" Text="可以添加" FontSize="11"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               Margin="0,2,0,0" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                            VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Border x:Name="SigOptiFine1" Width="4" Height="5" CornerRadius="1"
+                                                                Background="{DynamicResource NeutralBrush}" VerticalAlignment="Bottom" />
+                                                        <Border x:Name="SigOptiFine2" Width="4" Height="8" CornerRadius="1"
+                                                                Background="{DynamicResource NeutralBrush}" VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                        <Border x:Name="SigOptiFine3" Width="4" Height="11" CornerRadius="1"
+                                                                Background="{DynamicResource NeutralBrush}" VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                    </StackPanel>
+                                                    <TextBlock x:Name="TxtSigOptiFine" Text="可添加" FontSize="10" FontWeight="Bold"
+                                                               VerticalAlignment="Center" Margin="5,0,0,0"
+                                                               Foreground="{DynamicResource TextMutedBrush}" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="3" Text="›" FontSize="14"
+                                                           VerticalAlignment="Center" Margin="10,0,0,0"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                            </Grid>
+                                        </Button>
+
+                                        <Button x:Name="BtnLoaderRowLiteLoader" Style="{StaticResource PclLoaderRow}">
+                                            <Grid>
+                                                <Grid.ColumnDefinitions>
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="*" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                    <ColumnDefinition Width="Auto" />
+                                                </Grid.ColumnDefinitions>
+                                                <Border Style="{StaticResource PclLoaderIcon}">
+                                                    <TextBlock Text="L" FontSize="13" FontWeight="Bold"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                </Border>
+                                                <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                    <TextBlock Text="LiteLoader" FontSize="13" FontWeight="Bold"
+                                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                    <TextBlock x:Name="TxtLoaderStateLiteLoader" Text="可以添加" FontSize="11"
+                                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               Margin="0,2,0,0" />
+                                                </StackPanel>
+                                                <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                            VerticalAlignment="Center" Margin="0,0,10,0">
+                                                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                        <Border x:Name="SigLiteLoader1" Width="4" Height="5" CornerRadius="1"
+                                                                Background="{DynamicResource NeutralBrush}" VerticalAlignment="Bottom" />
+                                                        <Border x:Name="SigLiteLoader2" Width="4" Height="8" CornerRadius="1"
+                                                                Background="{DynamicResource NeutralBrush}" VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                        <Border x:Name="SigLiteLoader3" Width="4" Height="11" CornerRadius="1"
+                                                                Background="{DynamicResource NeutralBrush}" VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                    </StackPanel>
+                                                    <TextBlock x:Name="TxtSigLiteLoader" Text="可添加" FontSize="10" FontWeight="Bold"
+                                                               VerticalAlignment="Center" Margin="5,0,0,0"
+                                                               Foreground="{DynamicResource TextMutedBrush}" />
+                                                </StackPanel>
+                                                <TextBlock Grid.Column="3" Text="›" FontSize="14"
+                                                           VerticalAlignment="Center" Margin="10,0,0,0"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                            </Grid>
+                                        </Button>
+
+                                        <!-- expanded version picker; visible only while a row is open -->
+                                        <Border x:Name="PanelLoaderBuilds" Style="{StaticResource PclCard}"
+                                                Background="{DynamicResource CardAltBackgroundBrush}"
+                                                Margin="0,4,0,0" Padding="14,16" Visibility="Collapsed">
+                                            <StackPanel>
+                                                <TextBlock x:Name="TxtLoaderBuildTitle" Text="选择版本"
+                                                           FontSize="12" FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}"
+                                                           Margin="0,0,0,10" />
+                                                <StackPanel Orientation="Horizontal">
+                                                    <ComboBox x:Name="LoaderBuildCombo" Width="180" Height="32"
+                                                              Style="{StaticResource PclComboBox}"
+                                                              ItemContainerStyle="{StaticResource PclComboBoxItem}"
+                                                              DisplayMemberPath="LoaderVersion" />
+                                                    <Button x:Name="BtnLoaderPick" Content="使用此版本"
+                                                            Style="{StaticResource PclPrimaryButton}"
+                                                            Margin="10,0,0,0" />
+                                                    <Button x:Name="BtnLoaderClear" Content="清除选择"
+                                                            Style="{StaticResource PclButton}"
+                                                            Margin="8,0,0,0" />
+                                                </StackPanel>
+                                            </StackPanel>
+                                        </Border>
+                                    </StackPanel>
+
+                                    <TextBlock x:Name="TxtLoaderStatus" Text=""
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               FontSize="11" Margin="0,12,0,0" TextWrapping="Wrap" />
 
                                     <!-- compatibility containers: the code fills these -->
                                     <StackPanel Width="0" Height="0" Opacity="0" IsHitTestVisible="False">
@@ -1319,6 +1296,29 @@
                                     </StackPanel>
                                 </StackPanel>
                             </ScrollViewer>
+
+                            <!-- sticky action bar: one button installs vanilla + the chosen loader -->
+                            <Border Grid.Row="1" Background="{DynamicResource NavBackgroundBrush}"
+                                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0"
+                                    Padding="24,12">
+                                <Grid>
+                                    <TextBlock x:Name="TxtLoaderSelText" Text="当前选择：未选择版本"
+                                               FontSize="12" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <Button x:Name="BtnLoaderInstall" Content="开始下载"
+                                            Style="{StaticResource PclPrimaryButton}"
+                                            HorizontalAlignment="Right" Padding="20,9" FontSize="13"
+                                            IsEnabled="False" />
+                                </Grid>
+                            </Border>
+                        </Grid>
+
+                        <!-- ===================== LOADER (merged into vanilla; kept as a
+                             compatibility host so old handlers keep resolving) ===================== -->
+                        <Grid x:Name="PanelDlLoader" Visibility="Collapsed">
+                            <StackPanel Width="0" Height="0" Opacity="0" IsHitTestVisible="False">
+                                <ComboBox x:Name="LoaderMcCombo" />
+                            </StackPanel>
                         </Grid>
 
                         <!-- ===================== MOD ===================== -->
@@ -1340,6 +1340,9 @@
                                     <Button x:Name="BtnModSearch" Content="搜索"
                                             Style="{StaticResource PclButton}" Margin="8,0,0,0" />
                                     <Button x:Name="BtnModRetry" Content="重试"
+                                            Style="{StaticResource PclButton}" Margin="8,0,0,0"
+                                            Visibility="Collapsed" />
+                                    <Button x:Name="BtnModGoLoader" Content="去装加载器"
                                             Style="{StaticResource PclButton}" Margin="8,0,0,0"
                                             Visibility="Collapsed" />
                                     <TextBlock x:Name="TxtModTarget" Text="" FontSize="11"
