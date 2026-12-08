@@ -11,10 +11,31 @@ Namespace Accounts
     Public Class DeviceCodePrompt
         Public Property UserCode As String = ""
         Public Property VerificationUri As String = ""
+        ''' <summary>
+        ''' Microsoft normally returns verification_uri_complete, which already
+        ''' carries ?otc=&lt;code&gt; so the user does not type anything. Empty when the
+        ''' server omitted it; the UI then appends ?otc= itself.
+        ''' </summary>
+        Public Property VerificationUriComplete As String = ""
         Public Property Message As String = ""
         Public Property DeviceCode As String = ""
         Public Property IntervalSeconds As Integer = 5
         Public Property ExpiresInSeconds As Integer = 900
+
+        ''' <summary>
+        ''' Best link to hand to a browser: the server's complete URI when present,
+        ''' otherwise verification_uri with ?otc= appended. Falls back to the bare
+        ''' URI when there is no code to embed.
+        ''' </summary>
+        Public Function BrowserLink() As String
+            If Not String.IsNullOrWhiteSpace(VerificationUriComplete) Then Return VerificationUriComplete.Trim()
+            Dim baseUri = If(VerificationUri, "").Trim()
+            Dim code = If(UserCode, "").Trim()
+            If baseUri.Length = 0 OrElse code.Length = 0 Then Return baseUri
+            Dim sep = If(baseUri.Contains("?"), "&", "?")
+            ' Fully qualified: a local named "Uri" would shadow the type name.
+            Return baseUri & sep & "otc=" & System.Uri.EscapeDataString(code)
+        End Function
     End Class
 
     ''' <summary>Raw outcome of the 6-step chain.</summary>
@@ -189,6 +210,7 @@ Namespace Accounts
             Return New DeviceCodePrompt With {
                 .UserCode = JsonAccess.StrPath(node, "user_code"),
                 .VerificationUri = JsonAccess.StrPath(node, "verification_uri"),
+                .VerificationUriComplete = JsonAccess.StrPath(node, "verification_uri_complete"),
                 .Message = JsonAccess.StrPath(node, "message"),
                 .DeviceCode = JsonAccess.StrPath(node, "device_code"),
                 .IntervalSeconds = interval,

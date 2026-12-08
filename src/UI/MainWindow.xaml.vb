@@ -45,7 +45,7 @@ Namespace Lodestone.UI
         ''' UI-only wrapper around a manifest version: adds an "installed" badge
         ''' to the download combo without changing the core VersionSummary type.
         ''' </summary>
-        Private Class VersionChoice
+        Friend Class VersionChoice
             Public Property Summary As Lodestone.Versioning.VersionSummary
             Public Property Id As String
             Public Property InstalledVisibility As Visibility
@@ -65,6 +65,10 @@ Namespace Lodestone.UI
         ' Newest release / snapshot from the manifest, shown in the 最新版本 card.
         Private _latestRelease As Lodestone.Versioning.VersionSummary = Nothing
         Private _latestSnapshot As Lodestone.Versioning.VersionSummary = Nothing
+        ' Every manifest version as a UI choice; the year-group view filters it.
+        Private _allVersionChoices As List(Of VersionChoice) = Nothing
+        ' Years the user has explicitly collapsed in the vanilla download list.
+        Private ReadOnly _collapsedYears As New HashSet(Of String)()
         Private _launcher As LaunchService = Nothing
         Private _busy As Boolean = False
         Private _cancelSource As CancellationTokenSource = Nothing
@@ -95,6 +99,9 @@ Namespace Lodestone.UI
         Private _accountStore As AccountStore = Nothing
         Private _accountSession As AccountSession = Nothing
         Private _msRefreshToken As String = ""
+        ' Full device-login URL including ?otc=<code>, captured when the prompt
+        ' arrives so the browser button does not have to re-derive it.
+        Private _deviceBrowserLink As String = ""
         Private _loginCancellation As CancellationTokenSource = Nothing
 
         ' --- external (authlib-injector) login -----------------------------------
@@ -119,10 +126,16 @@ Namespace Lodestone.UI
             AddHandler Loaded, AddressOf OnWindowLoaded
             AddHandler Closing, AddressOf OnWindowClosing
             AddHandler BtnTitleMin.Click, AddressOf OnTitleMinClick
+            AddHandler BtnTitleMax.Click, AddressOf OnTitleMaxClick
             AddHandler BtnTitleClose.Click, AddressOf OnTitleCloseClick
             AddHandler TxtInstanceSearch.TextChanged, AddressOf OnInstanceSearchChanged
+            AddHandler BtnUseSuggestedRoot.Click, AddressOf OnUseSuggestedRootClick
+            AddHandler BtnOpenParentDir.Click, AddressOf OnOpenParentDirClick
+            AddHandler TxtGameRoot.LostFocus, AddressOf OnGameRootLostFocus
             AddHandler BtnCopyLog.Click, AddressOf OnCopyLogClick
             AddHandler BtnSaveLog.Click, AddressOf OnSaveLogClick
+            AddHandler BtnClearLog.Click, AddressOf OnClearLogClick
+            AddHandler BtnAutoScroll.Click, AddressOf OnToggleAutoScrollClick
             AddHandler ComboTheme.SelectionChanged, AddressOf OnThemeChanged
             AddHandler BtnEntryPackImport.Click, AddressOf OnEntryPackImportClick
             AddHandler BtnEntryPackExport.Click, AddressOf OnEntryPackExportClick
@@ -143,6 +156,10 @@ Namespace Lodestone.UI
             ' Homepage quick shortcuts reuse the drawer handlers; no new logic.
             AddHandler BtnQuickRefresh.Click, AddressOf OnRefreshClick
             AddHandler BtnQuickOpenFolder.Click, AddressOf OnOpenFolderClick
+            ' The right column duplicates the centre setrows on purpose (prototype
+            ' has both); wire them to the same handlers so there is one behaviour.
+            AddHandler BtnQuickVersionSettings.Click, AddressOf OnVersionSettingsClick
+            AddHandler BtnQuickAccount.Click, AddressOf OnAccountManageClick
             AddHandler BtnNewInstance.Click, AddressOf OnNewInstanceClick
             AddHandler BtnRenameInstance.Click, AddressOf OnRenameInstanceClick
             AddHandler BtnDeleteInstance.Click, AddressOf OnDeleteInstanceClick
@@ -163,6 +180,29 @@ Namespace Lodestone.UI
             AddHandler TxtModQuery.TextChanged, AddressOf OnModQueryChanged
             AddHandler TxtModQuery.KeyDown, AddressOf OnModQueryKeyDown
             AddHandler DownloadTabs.SelectionChanged, AddressOf OnDownloadTabChanged
+            ' Sub-navigation on the download page (加载器 / 原版 / 模组 / 整合包).
+            AddHandler BtnSubLoader.Click, Sub(s, e) ShowDownloadSection("loader")
+            AddHandler BtnSubVanilla.Click, Sub(s, e) ShowDownloadSection("vanilla")
+            AddHandler BtnSubMod.Click, Sub(s, e) ShowDownloadSection("mod")
+            AddHandler BtnSubPack.Click, Sub(s, e) ShowDownloadSection("pack")
+            AddHandler TxtVersionSearch.TextChanged, Sub(s, e) RebuildYearGroups()
+            AddHandler ComboVersionSort.SelectionChanged, Sub(s, e) RebuildYearGroups()
+            AddHandler BtnSegLog.Click, Sub(s, e) ShowMoreTab("log")
+            AddHandler BtnSegAccount.Click, Sub(s, e) ShowMoreTab("account")
+            ' Prototype overlays: command palette (Ctrl+K), log drawer, toast.
+            AddHandler BtnCommandPalette.Click, Sub(s, e) ToggleCommandPalette(True)
+            AddHandler BtnCloseLogDrawer.Click, Sub(s, e) ToggleLogDrawer(False)
+            AddHandler PanelOverlay.MouseLeftButtonDown, Sub(s, e) CloseOverlays()
+            AddHandler TxtCommandQuery.TextChanged, Sub(s, e) RenderCommands()
+            AddHandler TxtCommandQuery.PreviewKeyDown, AddressOf OnCommandKeyDown
+            AddHandler CommandList.MouseDoubleClick, Sub(s, e) RunSelectedCommand()
+            AddHandler PreviewKeyDown, AddressOf OnWindowPreviewKeyDown
+            ' The drawers use a custom template without Expander's header
+            ' ToggleButton, so the toggle is driven here instead.
+            AddHandler ExpanderRelease.PreviewMouseLeftButtonUp, AddressOf OnDrawerHeaderClick
+            AddHandler ExpanderSnapshot.PreviewMouseLeftButtonUp, AddressOf OnDrawerHeaderClick
+            AddHandler ExpanderOld.PreviewMouseLeftButtonUp, AddressOf OnDrawerHeaderClick
+            AddHandler ExpanderApril.PreviewMouseLeftButtonUp, AddressOf OnDrawerHeaderClick
             AddHandler BtnModMore.Click, AddressOf OnModMoreClick
             AddHandler ModList.SelectionChanged, AddressOf OnModSelected
             AddHandler BtnModInstall.Click, AddressOf OnModInstallClick
@@ -171,12 +211,15 @@ Namespace Lodestone.UI
         AddHandler BtnExportPack.Click, AddressOf OnExportPackClick
             AddHandler BtnLoaderQuery.Click, AddressOf OnLoaderQueryClick
             AddHandler BtnLoaderInstall.Click, AddressOf OnLoaderInstallClick
+            WireLoaderRows()
             AddHandler BtnSaveClientId.Click, AddressOf OnSaveClientIdClick
             AddHandler BtnMsLogin.Click, AddressOf OnMsLoginClick
             AddHandler BtnOfflineLogin.Click, AddressOf OnOfflineLoginClick
+            AddHandler BtnSaveOfflineName.Click, AddressOf OnSaveOfflineNameClick
             AddHandler BtnSignOut.Click, AddressOf OnSignOutClick
             AddHandler BtnOpenDeviceUri.Click, AddressOf OnOpenDeviceUriClick
             AddHandler BtnCopyDeviceCode.Click, AddressOf OnCopyDeviceCodeClick
+            AddHandler BtnCopyDeviceUri.Click, AddressOf OnCopyDeviceUriClick
             AddHandler BtnAzureHelp.Click, AddressOf OnAzureHelpClick
             AddHandler AccountList.SelectionChanged, AddressOf OnAccountListSelected
             AddHandler BtnAccountActivate.Click, AddressOf OnAccountActivateClick
@@ -226,6 +269,7 @@ Namespace Lodestone.UI
             TxtHeight.Text = _config.WindowHeight.ToString()
             ChkForceChinese.IsChecked = _config.ForceChineseLanguage
             ChkAccessibilityOff.IsChecked = _config.AccessibilityOff
+            If ChkAutoJavaSetting IsNot Nothing Then ChkAutoJavaSetting.IsChecked = _config.AutoDownloadJava
             ApplyTheme(_config.Theme)
 
             ' A saved id wins over whatever the environment supplied, because the
@@ -251,6 +295,7 @@ Namespace Lodestone.UI
                 AppendLog("[目录] " & rootProblem.Replace(Environment.NewLine, " "))
                 SetStatus("游戏目录不可用，安装会被拒绝。请在设置里换一个可写目录。")
             End If
+            RefreshRootWarning()
 
             SetStatus("正在扫描已安装版本…")
             ScanInstances()
@@ -771,7 +816,9 @@ Namespace Lodestone.UI
 
                             _latestRelease = latestRelease
                             _latestSnapshot = latestSnapshot
+                            _allVersionChoices = comboItems
                             FillLatestCards()
+                            RebuildYearGroups()
 
                             TxtVanillaHint.Text = "共 " & all.Count & " 个版本。" &
                                 "点抽屉里的「安装」即可开始下载。"
@@ -971,7 +1018,7 @@ Namespace Lodestone.UI
             opts.MaxMemoryMb = If(inst.MemoryMb > 0, inst.MemoryMb, _config.MaxMemoryMb)
             opts.WindowWidth = If(inst.WindowWidth > 0, inst.WindowWidth, _config.WindowWidth)
             opts.WindowHeight = If(inst.WindowHeight > 0, inst.WindowHeight, _config.WindowHeight)
-            opts.AutoDownloadJava = If(ChkAutoJava.IsChecked.HasValue AndAlso ChkAutoJava.IsChecked.Value, True, False)
+            opts.AutoDownloadJava = _config.AutoDownloadJava
             opts.JavaRuntimeRoot = Path.Combine(_config.GameRoot, "runtime")
             ' Crash attribution scans this folder to name the offending mod.
             opts.ModsDirectory = inst.ModsDir
@@ -1044,7 +1091,7 @@ Namespace Lodestone.UI
                              End If
 
                              RunOnUi(Sub()
-                                         BtnStop.IsEnabled = True
+                                         ShowRunningPanel(True)
                                          LaunchProgress.Value = 100
                                          SetStatus("游戏运行中（" & result.JavaPath & "）")
                                      End Sub)
@@ -1062,7 +1109,7 @@ Namespace Lodestone.UI
 
         Private Sub OnGameExited(ev As GameExitEventArgs)
             RunOnUi(Sub()
-                        BtnStop.IsEnabled = False
+                        ShowRunningPanel(False)
                         LaunchProgress.Value = 0
                         If ev.LooksNormal Then
                             SetStatus("游戏已退出（退出码 " & ev.ExitCode & "）")
@@ -1331,35 +1378,31 @@ Namespace Lodestone.UI
             WindowState = WindowState.Minimized
         End Sub
 
+        Private Sub OnTitleMaxClick(sender As Object, e As RoutedEventArgs)
+            WindowState = If(WindowState = WindowState.Maximized, WindowState.Normal, WindowState.Maximized)
+        End Sub
+
         Private Sub OnTitleCloseClick(sender As Object, e As RoutedEventArgs)
             Close()
         End Sub
 
-        ''' <summary>Update the page name shown next to the title in the chrome.</summary>
+        ''' <summary>
+        ''' Update the page name shown next to the title in the chrome. The
+        ''' prototype has no separate page label in the title bar, so this only
+        ''' keeps the hidden compatibility control in sync.
+        ''' </summary>
         Private Sub SetTitlePage(name As String)
-            TxtTitlePage.Text = name
+            If TxtTitlePage IsNot Nothing Then TxtTitlePage.Text = name
         End Sub
 
-        ''' Mark the active rail entry. Done in code rather than an IsChecked-style
-        ''' trigger because these are plain buttons: a ToggleButton would need
-        ''' mutual exclusion to avoid two entries looking active at once.
+        ''' <summary>
+        ''' Mark the active top-nav entry. The style reads Tag="on" to paint the
+        ''' teal underline, so this is a single flag rather than two brush writes.
         ''' </summary>
         Private Sub HighlightRail(active As Button)
-            ' Colour roles come from the active theme dictionary, never literals.
-            Dim activeBg = TryCast(FindResource("AccentPaleBrush"), System.Windows.Media.Brush)
-            Dim activeFg = TryCast(FindResource("TextPrimaryBrush"), System.Windows.Media.Brush)
-            Dim idleFg = TryCast(FindResource("TextSecondaryBrush"), System.Windows.Media.Brush)
-
             For Each b In {BtnNavLaunch, BtnNavDownload, BtnNavMore, BtnNavSettings}
-                ' 'on' is a VB keyword (On Error), so it cannot be a local name.
                 Dim isActive As Boolean = Object.ReferenceEquals(b, active)
-                If isActive Then
-                    b.Background = activeBg
-                    b.Foreground = activeFg
-                Else
-                    b.Background = System.Windows.Media.Brushes.Transparent
-                    b.Foreground = idleFg
-                End If
+                b.Tag = If(isActive, "on", Nothing)
             Next
         End Sub
 
@@ -1615,6 +1658,9 @@ Namespace Lodestone.UI
             If ChkAccessibilityOff IsNot Nothing Then
                 _config.AccessibilityOff = ChkAccessibilityOff.IsChecked = True
             End If
+            If ChkAutoJavaSetting IsNot Nothing Then
+                _config.AutoDownloadJava = ChkAutoJavaSetting.IsChecked = True
+            End If
         End Sub
 
         Private Shared Function ParseIntOr(text As String, fallback As Integer, minimum As Integer) As Integer
@@ -1644,6 +1690,7 @@ Namespace Lodestone.UI
 
             BtnSignOut.IsEnabled = hasSession
             RefreshAccountList()
+            RefreshOfflineNameUi()
 
             Select Case MicrosoftAuth.ClientIdSource
                 Case "env"
@@ -1879,7 +1926,11 @@ Namespace Lodestone.UI
                              ' Show the code before polling, otherwise the user is
                              ' left waiting for something to type.
                              RunOnUi(Sub()
-                                         TxtDeviceUri.Text = prompt.VerificationUri
+                                         ' BrowserLink() prefers Microsoft's
+                                         ' verification_uri_complete and otherwise
+                                         ' appends ?otc=<code> itself.
+                                         _deviceBrowserLink = prompt.BrowserLink()
+                                         TxtDeviceUri.Text = _deviceBrowserLink
                                          TxtDeviceCode.Text = prompt.UserCode
                                          PanelDeviceCode.Visibility = Visibility.Visible
                                          ' Copy immediately: the code expires, and
@@ -1887,7 +1938,7 @@ Namespace Lodestone.UI
                                          ' users get wrong.
                                          Dim copied = CopyDeviceCode(silent:=True)
                                          SetDeviceHint(If(copied,
-                                             "验证码已复制。点「在浏览器中打开」后直接粘贴即可。",
+                                             "验证码已复制。点「在浏览器中打开」即可自动填好。",
                                              "请手动复制验证码，然后点「在浏览器中打开」。"))
                                          SetAccountMessage("请在浏览器中打开上面的地址并输入代码。")
                                      End Sub)
@@ -1972,6 +2023,105 @@ Namespace Lodestone.UI
             RefreshAccountUi()
         End Sub
 
+        ''' <summary>
+        ''' Rename the offline identity from the account page. The UUID is derived
+        ''' from the name (vanilla's OfflinePlayer scheme), so it changes — that is
+        ''' expected, but it means existing saves under the old UUID will not be
+        ''' picked up, which the hint says explicitly.
+        ''' </summary>
+        Private Sub OnSaveOfflineNameClick(sender As Object, e As RoutedEventArgs)
+            Dim name = If(TxtOfflineName.Text, "").Trim()
+            Dim problem = ValidateOfflineName(name)
+            If problem IsNot Nothing Then
+                SetOfflineHint(problem)
+                TxtOfflineName.Focus()
+                Return
+            End If
+
+            Dim oldName = If(_config.PlayerName, "")
+            Dim oldUuid = OfflineAccountProvider.GenerateOfflineUuid(oldName)
+            Dim newUuid = OfflineAccountProvider.GenerateOfflineUuid(name)
+
+            ' One config key backs both editors, so the settings page updates too.
+            _config.PlayerName = name
+            _config.Save()
+            TxtPlayer.Text = name
+
+            ' Rebind an offline session in place; a microsoft/authlib session is
+            ' untouched because its identity does not come from this field.
+            If _accountSession IsNot Nothing AndAlso IsOfflineSession() Then
+                Dim provider As New OfflineAccountProvider(name)
+                _accountSession = provider.Restore()
+                RememberSession(AccountKind.Offline, _accountSession)
+            End If
+
+            TxtOfflineUuid.Text = "UUID：" & FormatUuid(newUuid)
+            If Not String.Equals(oldName, name, StringComparison.OrdinalIgnoreCase) Then
+                SetOfflineHint("已改名为「" & name & "」。UUID 由名字决定，已随之更新：" &
+                               Environment.NewLine & "旧 " & FormatUuid(oldUuid) &
+                               "  →  新 " & FormatUuid(newUuid) &
+                               Environment.NewLine &
+                               "如果你的存档是按 UUID 存的（saves/ 下以玩家 UUID 命名的目录），" &
+                               "旧存档不会被自动认领，需要手动改名。")
+            Else
+                SetOfflineHint("名字没有变化。")
+            End If
+            SetAccountMessage("离线玩家名已更新为「" & name & "」。")
+            RefreshAccountUi()
+        End Sub
+
+        ''' <summary>
+        ''' Names Minecraft accepts in-game: 3-16 characters of [A-Za-z0-9_]. Rejecting
+        ''' bad input here beats letting the server or the game do it later.
+        ''' </summary>
+        Private Shared Function ValidateOfflineName(name As String) As String
+            If String.IsNullOrWhiteSpace(name) Then Return "名字不能为空。"
+            If name.Length < 3 Then Return "名字至少 3 个字符。"
+            If name.Length > 16 Then Return "名字最多 16 个字符。"
+            For Each ch As Char In name
+                Dim ok = Char.IsLetterOrDigit(ch) OrElse ch = "_"c
+                ' Letters outside ASCII are legal in Minecraft only via a different
+                ' path; the offline scheme is ASCII, so refuse them with a reason.
+                ' Not AscW: it is unavailable under MyType=Empty.
+                If ok AndAlso Convert.ToInt32(ch) > 127 Then ok = False
+                If Not ok Then Return "名字只能用英文字母、数字和下划线（不能有空格或符号）。"
+            Next
+            Return Nothing
+        End Function
+
+        ''' <summary>True when the bound session came from the offline provider.</summary>
+        Private Function IsOfflineSession() As Boolean
+            If _accountSession Is Nothing Then Return False
+            ' Offline sessions carry the "legacy" user type and a zero expiry token.
+            Return String.Equals(If(_accountSession.AccessToken, ""), "0", StringComparison.Ordinal)
+        End Function
+
+        ''' <summary>Group a 32-hex uuid into the familiar 8-4-4-4-12 form.</summary>
+        Private Shared Function FormatUuid(raw As String) As String
+            Dim s = If(raw, "").Replace("-", "")
+            If s.Length <> 32 Then Return raw
+            Return s.Substring(0, 8) & "-" & s.Substring(8, 4) & "-" & s.Substring(12, 4) & "-" &
+                   s.Substring(16, 4) & "-" & s.Substring(20, 12)
+        End Function
+
+        Private Sub SetOfflineHint(message As String)
+            If TxtOfflineHint IsNot Nothing Then TxtOfflineHint.Text = If(message, "")
+        End Sub
+
+        ''' <summary>Mirror the offline name into the account-page editor.</summary>
+        Private Sub RefreshOfflineNameUi()
+            If TxtOfflineName Is Nothing Then Return
+            Dim name = If(_config IsNot Nothing, If(_config.PlayerName, ""), "")
+            If Not String.Equals(TxtOfflineName.Text, name, StringComparison.Ordinal) Then
+                TxtOfflineName.Text = name
+            End If
+            If Not String.IsNullOrWhiteSpace(name) Then
+                TxtOfflineUuid.Text = "UUID：" & FormatUuid(OfflineAccountProvider.GenerateOfflineUuid(name))
+            Else
+                TxtOfflineUuid.Text = ""
+            End If
+        End Sub
+
         Private Sub OnSignOutClick(sender As Object, e As RoutedEventArgs)
             CancelLogin()
             _accountSession = Nothing
@@ -1984,36 +2134,66 @@ Namespace Lodestone.UI
         End Sub
 
         ''' <summary>
-        ''' Open the device-login page and put the code on the clipboard, because
-        ''' the next thing the page asks for is that code. Opening a browser
-        ''' without it leaves the user typing a 9-character code from a small box.
+        ''' Open the device-login page with the code already embedded (?otc=), so the
+        ''' user authorises without typing anything. Falls back to the clipboard when
+        ''' the browser cannot be launched.
         ''' </summary>
         Private Sub OnOpenDeviceUriClick(sender As Object, e As RoutedEventArgs)
-            Dim uri = If(TxtDeviceUri.Text, "").Trim()
-            If uri.Length = 0 Then
+            Dim targetUrl = _deviceBrowserLink
+            If String.IsNullOrWhiteSpace(targetUrl) Then targetUrl = If(TxtDeviceUri.Text, "").Trim()
+            If targetUrl.Length = 0 Then
                 SetDeviceHint("没有可打开的地址，请重新点击「正版登录」。")
                 Return
             End If
 
             Dim copied = CopyDeviceCode(silent:=True)
             Try
-                Diagnostics.Process.Start(uri)
-                SetDeviceHint(If(copied,
-                    "已在浏览器中打开，验证码已复制 —— 直接粘贴即可。",
-                    "已在浏览器中打开，但复制验证码失败，请手动记下上面的代码。"))
+                OpenUrlInBrowser(targetUrl)
+                SetDeviceHint("已在浏览器中打开 —— 地址里已带验证码，登录后直接授权即可。" &
+                              If(copied, "（验证码同时已复制）", ""))
             Catch ex As Exception
-                ' No default browser, or the shell refused. Say so and leave the
-                ' address selectable rather than failing silently.
+                ' The full address stays selectable in TxtDeviceUri so the user can
+                ' paste it manually; never fail silently.
                 SetDeviceHint("无法自动打开浏览器（" & ex.Message & "）。" &
                               "请手动复制上面的地址到浏览器打开。" &
                               If(copied, "验证码已复制。", ""))
             End Try
         End Sub
 
+        ''' <summary>
+        ''' Launch a URL with the shell. Process.Start(string) alone leaves
+        ''' UseShellExecute at its .NET Framework default of True, but being explicit
+        ''' keeps this working if the default ever changes and makes the intent clear.
+        ''' </summary>
+        Private Shared Sub OpenUrlInBrowser(url As String)
+            Dim psi As New Diagnostics.ProcessStartInfo(url) With {
+                .UseShellExecute = True
+            }
+            Diagnostics.Process.Start(psi)
+        End Sub
+
         Private Sub OnCopyDeviceCodeClick(sender As Object, e As RoutedEventArgs)
             If CopyDeviceCode(silent:=False) Then
                 SetDeviceHint("验证码已复制到剪贴板。")
             End If
+        End Sub
+
+        ''' <summary>
+        ''' Copy the whole authorise URL. This is the fallback when no browser can be
+        ''' launched: the user still needs the exact link, otc included.
+        ''' </summary>
+        Private Sub OnCopyDeviceUriClick(sender As Object, e As RoutedEventArgs)
+            Dim targetUrl = If(TxtDeviceUri.Text, "").Trim()
+            If targetUrl.Length = 0 Then
+                SetDeviceHint("还没有授权地址，请重新点击「正版登录」。")
+                Return
+            End If
+            Try
+                Clipboard.SetText(targetUrl)
+                SetDeviceHint("授权地址已复制，可直接粘贴到浏览器打开。")
+            Catch ex As Exception
+                SetDeviceHint("复制失败：" & ex.Message & "。请手动选中地址复制。")
+            End Try
         End Sub
 
         ''' <summary>Copy the device code; returns False and reports when that fails.</summary>
@@ -2228,6 +2408,325 @@ Namespace Lodestone.UI
                 StartModListing(reset:=True)
             End If
         End Sub
+
+        ''' <summary>
+        ''' Switch the download page's sub-section. The prototype replaced the old
+        ''' tab strip with this row of text buttons, so the panels are shown/hidden
+        ''' here and DownloadTabs (kept for legacy handlers) is kept in step.
+        ''' </summary>
+        Private Sub ShowDownloadSection(section As String)
+            PanelDlLoader.Visibility = If(section = "loader", Visibility.Visible, Visibility.Collapsed)
+            PanelDlVanilla.Visibility = If(section = "vanilla", Visibility.Visible, Visibility.Collapsed)
+            PanelDlMod.Visibility = If(section = "mod", Visibility.Visible, Visibility.Collapsed)
+            PanelDlPack.Visibility = If(section = "pack", Visibility.Visible, Visibility.Collapsed)
+
+            BtnSubLoader.Tag = If(section = "loader", "on", Nothing)
+            BtnSubVanilla.Tag = If(section = "vanilla", "on", Nothing)
+            BtnSubMod.Tag = If(section = "mod", "on", Nothing)
+            BtnSubPack.Tag = If(section = "pack", "on", Nothing)
+
+            ' Keep the hidden tab control aligned so OnDownloadTabChanged still fires
+            ' its side effects (mod popular list, target labels).
+            Dim idx = If(section = "vanilla", 0, If(section = "mod", 1, If(section = "pack", 2, 3)))
+            If DownloadTabs IsNot Nothing AndAlso DownloadTabs.SelectedIndex <> idx Then
+                DownloadTabs.SelectedIndex = idx
+            End If
+
+            If section = "mod" Then
+                RefreshModTarget()
+                EnsurePopularModsLoaded()
+            End If
+        End Sub
+
+        ''' <summary>
+        ''' Rebuild the vanilla version list grouped by year, matching the
+        ''' prototype's yeargrp/yearhd collapsible sections. The search box filters
+        ''' by id and the sort combo flips the order.
+        ''' </summary>
+        Private Sub RebuildYearGroups()
+            If YearGroups Is Nothing OrElse _allVersionChoices Is Nothing Then Return
+
+            Dim needle = If(TxtVersionSearch.Text, "").Trim()
+            Dim newestFirst = (ComboVersionSort Is Nothing OrElse ComboVersionSort.SelectedIndex = 0)
+
+            Dim filtered = New List(Of VersionChoice)()
+            For Each c In _allVersionChoices
+                If needle.Length = 0 OrElse
+                   c.Id.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0 Then
+                    filtered.Add(c)
+                End If
+            Next
+
+            ' Bucket by the year prefix of ReleaseDate ("2024-08-08" -> "2024").
+            Dim years = New List(Of String)()
+            Dim byYear = New Dictionary(Of String, List(Of VersionChoice))()
+            For Each c In filtered
+                Dim y = If(String.IsNullOrEmpty(c.ReleaseDate) OrElse c.ReleaseDate.Length < 4,
+                           "未知", c.ReleaseDate.Substring(0, 4))
+                If Not byYear.ContainsKey(y) Then
+                    byYear(y) = New List(Of VersionChoice)()
+                    years.Add(y)
+                End If
+                byYear(y).Add(c)
+            Next
+            years.Sort()
+            If newestFirst Then years.Reverse()
+
+            Dim groups = New List(Of YearGroup)()
+            For Each y In years
+                ' Keep a section's collapsed state across a rebuild so toggling one
+                ' year does not silently re-expand everything.
+                Dim expanded = (groups.Count = 0)
+                If _collapsedYears.Contains(y) Then expanded = False
+                groups.Add(New YearGroup With {.Year = y, .Items = byYear(y), .IsExpanded = expanded})
+            Next
+            YearGroups.ItemsSource = groups
+
+            If TxtVanillaCount IsNot Nothing Then
+                TxtVanillaCount.Text = "共 " & filtered.Count & " 个版本"
+            End If
+            If TxtVanillaHint IsNot Nothing Then
+                TxtVanillaHint.Text = If(filtered.Count = 0,
+                    "没有匹配的版本，换个关键词试试。",
+                    "按年份折叠；点标题展开/收起，点卡片里的「安装」开始下载。")
+            End If
+        End Sub
+
+        ''' <summary>
+        ''' Switch between the log and account panes on the more page. The prototype
+        ''' uses a segmented control instead of a tab strip, so the two panes are
+        ''' plain panels toggled here and MoreTabs is kept aligned for old handlers.
+        ''' </summary>
+        Private Sub ShowMoreTab(tab As String)
+            Dim showLog = (tab = "log")
+            PanelTabLog.Visibility = If(showLog, Visibility.Visible, Visibility.Collapsed)
+            PanelTabAccount.Visibility = If(showLog, Visibility.Collapsed, Visibility.Visible)
+            BtnSegLog.Tag = If(showLog, "on", Nothing)
+            BtnSegAccount.Tag = If(showLog, Nothing, "on")
+            If MoreTabs IsNot Nothing Then MoreTabs.SelectedIndex = If(showLog, 0, 1)
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' toast / command palette / log drawer
+        ' ------------------------------------------------------------------
+
+        Private _toastTimer As System.Windows.Threading.DispatcherTimer = Nothing
+
+        ''' <summary>
+        ''' Transient message at the bottom of the window. tone is "ok", "err",
+        ''' "warn" or "" (neutral); the prototype tints the background per tone.
+        ''' </summary>
+        Private Sub ShowToast(message As String, Optional tone As String = "")
+            If PanelToast Is Nothing Then Return
+            TxtToast.Text = If(message, "")
+            PanelToast.SetResourceReference(
+                Border.BackgroundProperty,
+                If(tone = "ok", "SuccessBrush",
+                   If(tone = "err", "DangerBrush",
+                      If(tone = "warn", "WarnBrush", "TextPrimaryBrush"))))
+            PanelToast.Visibility = Visibility.Visible
+
+            If _toastTimer Is Nothing Then
+                _toastTimer = New System.Windows.Threading.DispatcherTimer()
+                _toastTimer.Interval = TimeSpan.FromSeconds(2.2)
+                AddHandler _toastTimer.Tick, Sub(s2, e2)
+                                                 _toastTimer.Stop()
+                                                 If PanelToast IsNot Nothing Then
+                                                     PanelToast.Visibility = Visibility.Collapsed
+                                                 End If
+                                             End Sub
+            End If
+            _toastTimer.Stop()
+            _toastTimer.Start()
+        End Sub
+
+        ''' <summary>One row in the Ctrl+K palette.</summary>
+        Friend Class CommandItem
+            Public Property Title As String = ""
+            Public Property Detail As String = ""
+            Public Property Action As Action = Nothing
+        End Class
+
+        Private ReadOnly _commands As New List(Of CommandItem)()
+
+        Private Sub BuildCommands()
+            _commands.Clear()
+            _commands.Add(New CommandItem With {.Title = "启动游戏", .Detail = "启动当前实例", .Action = Sub() OnLaunchClick(Me, New RoutedEventArgs())})
+            _commands.Add(New CommandItem With {.Title = "结束游戏", .Detail = "结束当前实例", .Action = Sub() OnStopClick(Me, New RoutedEventArgs())})
+            _commands.Add(New CommandItem With {.Title = "前往 下载 / 加载器", .Detail = "页面", .Action = Sub() NavigateTo("download", "loader")})
+            _commands.Add(New CommandItem With {.Title = "前往 下载 / 原版", .Detail = "页面", .Action = Sub() NavigateTo("download", "vanilla")})
+            _commands.Add(New CommandItem With {.Title = "前往 下载 / 模组", .Detail = "页面", .Action = Sub() NavigateTo("download", "mod")})
+            _commands.Add(New CommandItem With {.Title = "前往 更多", .Detail = "页面", .Action = Sub() NavigateTo("more")})
+            _commands.Add(New CommandItem With {.Title = "前往 设置", .Detail = "页面", .Action = Sub() NavigateTo("settings")})
+            _commands.Add(New CommandItem With {.Title = "打开运行日志", .Detail = "工具", .Action = Sub() ToggleLogDrawer(True)})
+            _commands.Add(New CommandItem With {.Title = "刷新实例列表", .Detail = "工具", .Action = Sub() ScanInstances()})
+        End Sub
+
+        Private Sub NavigateTo(page As String, Optional section As String = "")
+            Select Case page
+                Case "download"
+                    ShowPage(PageDownload)
+                    HighlightRail(BtnNavDownload)
+                    SetTitlePage("下载")
+                    If section <> "" Then ShowDownloadSection(section)
+                Case "more"
+                    ShowPage(PageMore)
+                    HighlightRail(BtnNavMore)
+                    SetTitlePage("更多")
+                Case "settings"
+                    ShowPage(PageSettings)
+                    HighlightRail(BtnNavSettings)
+                    SetTitlePage("设置")
+                Case Else
+                    ShowPage(PageLaunch)
+                    HighlightRail(BtnNavLaunch)
+                    SetTitlePage("启动")
+            End Select
+        End Sub
+
+        Private Sub ToggleCommandPalette(show As Boolean)
+            If PanelCommandPalette Is Nothing Then Return
+            If show AndAlso _commands.Count = 0 Then BuildCommands()
+            PanelCommandPalette.Visibility = If(show, Visibility.Visible, Visibility.Collapsed)
+            PanelOverlay.Visibility = If(show, Visibility.Visible, Visibility.Collapsed)
+            If show Then
+                TxtCommandQuery.Text = ""
+                RenderCommands()
+                TxtCommandQuery.Focus()
+            End If
+        End Sub
+
+        Private Sub RenderCommands()
+            If CommandList Is Nothing Then Return
+            Dim needle = If(TxtCommandQuery.Text, "").Trim()
+            Dim shown = New List(Of CommandItem)()
+            For Each c In _commands
+                If needle.Length = 0 OrElse
+                   c.Title.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+                   c.Detail.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0 Then
+                    shown.Add(c)
+                End If
+            Next
+            CommandList.ItemsSource = shown
+            If shown.Count > 0 Then CommandList.SelectedIndex = 0
+        End Sub
+
+        Private Sub OnCommandKeyDown(sender As Object, e As System.Windows.Input.KeyEventArgs)
+            If e.Key = System.Windows.Input.Key.Escape Then
+                CloseOverlays()
+                e.Handled = True
+            ElseIf e.Key = System.Windows.Input.Key.Enter Then
+                RunSelectedCommand()
+                e.Handled = True
+            ElseIf e.Key = System.Windows.Input.Key.Down AndAlso CommandList.Items.Count > 0 Then
+                CommandList.SelectedIndex = Math.Min(CommandList.SelectedIndex + 1, CommandList.Items.Count - 1)
+                e.Handled = True
+            ElseIf e.Key = System.Windows.Input.Key.Up AndAlso CommandList.Items.Count > 0 Then
+                CommandList.SelectedIndex = Math.Max(CommandList.SelectedIndex - 1, 0)
+                e.Handled = True
+            End If
+        End Sub
+
+        Private Sub RunSelectedCommand()
+            Dim item = TryCast(CommandList.SelectedItem, CommandItem)
+            If item Is Nothing OrElse item.Action Is Nothing Then Return
+            CloseOverlays()
+            item.Action.Invoke()
+        End Sub
+
+        Private Sub ToggleLogDrawer(show As Boolean)
+            If PanelLogDrawer Is Nothing Then Return
+            PanelLogDrawer.Visibility = If(show, Visibility.Visible, Visibility.Collapsed)
+            PanelOverlay.Visibility = If(show, Visibility.Visible, Visibility.Collapsed)
+            If show AndAlso DrawerLogBox IsNot Nothing AndAlso LogBox IsNot Nothing Then
+                DrawerLogBox.Text = LogBox.Text
+                DrawerLogBox.ScrollToEnd()
+            End If
+        End Sub
+
+        Private Sub CloseOverlays()
+            If PanelCommandPalette IsNot Nothing Then PanelCommandPalette.Visibility = Visibility.Collapsed
+            If PanelLogDrawer IsNot Nothing Then PanelLogDrawer.Visibility = Visibility.Collapsed
+            If PanelOverlay IsNot Nothing Then PanelOverlay.Visibility = Visibility.Collapsed
+        End Sub
+
+        ''' <summary>Ctrl+K opens the palette; Esc closes whatever overlay is open.</summary>
+        Private Sub OnWindowPreviewKeyDown(sender As Object, e As System.Windows.Input.KeyEventArgs)
+            If e.Key = System.Windows.Input.Key.K AndAlso
+               (System.Windows.Input.Keyboard.Modifiers And System.Windows.Input.ModifierKeys.Control) = System.Windows.Input.ModifierKeys.Control Then
+                ToggleCommandPalette(True)
+                e.Handled = True
+            ElseIf e.Key = System.Windows.Input.Key.Escape Then
+                CloseOverlays()
+            End If
+        End Sub
+
+        ''' <summary>Collapse or expand one year section.</summary>
+        Private Sub YearGroupHeader_Click(sender As Object, e As RoutedEventArgs)
+            Dim btn = TryCast(sender, Button)
+            Dim group = TryCast(btn.Tag, YearGroup)
+            If group Is Nothing Then Return
+            group.IsExpanded = Not group.IsExpanded
+            ' Remember the collapsed years so the rebuild does not undo the toggle.
+            If group.IsExpanded Then
+                _collapsedYears.Remove(group.Year)
+            Else
+                _collapsedYears.Add(group.Year)
+            End If
+            RebuildYearGroups()
+        End Sub
+
+        ''' <summary>One collapsible year section in the vanilla list.</summary>
+        Friend Class YearGroup
+            Public Property Year As String = ""
+            ' Friend, not Public: VersionChoice is a private nested type, and a
+            ' Public property here would expose it outside the class (BC30508).
+            Friend Property Items As List(Of VersionChoice)
+            Public Property IsExpanded As Boolean = False
+            Public ReadOnly Property HeaderText As String
+                Get
+                    Return If(Year, "") & " 年 · " & If(Items Is Nothing, 0, Items.Count) & " 个版本"
+                End Get
+            End Property
+            Public ReadOnly Property ItemsVisibility As Visibility
+                Get
+                    Return If(IsExpanded, Visibility.Visible, Visibility.Collapsed)
+                End Get
+            End Property
+            Public ReadOnly Property Chevron As String
+                Get
+                    Return If(IsExpanded, "▾", "▸")
+                End Get
+            End Property
+        End Class
+
+        ''' <summary>
+        ''' Flip a download drawer open/closed. Expander's own header ToggleButton
+        ''' lives in the default template; the PCL2 drawer template replaces that
+        ''' template and therefore has to drive IsExpanded from here.
+        '''
+        ''' Only clicks on the header row toggle: a click inside the expanded body
+        ''' (a version card's 安装 button, a scrolled list) must reach the control
+        ''' it landed on, otherwise the whole panel would collapse whenever the
+        ''' user interacted with its content.
+        ''' </summary>
+        Private Sub OnDrawerHeaderClick(sender As Object, e As System.Windows.Input.MouseButtonEventArgs)
+            Dim exp = TryCast(sender, Expander)
+            If exp Is Nothing Then Return
+
+            If Not IsDrawerHeaderPoint(e.GetPosition(exp)) Then Return
+
+            exp.IsExpanded = Not exp.IsExpanded
+            e.Handled = True
+        End Sub
+
+        ''' <summary>
+        ''' Header band of a drawer in Expander-local coordinates. Split out from the
+        ''' click handler so the rule is testable without a live mouse.
+        ''' </summary>
+        Friend Shared Function IsDrawerHeaderPoint(pos As Point) As Boolean
+            Return pos.Y >= 0 AndAlso pos.Y <= 40
+        End Function
 
         ''' <summary>
         ''' Opening the 模组 tab loads the popular list by itself. Without this the
@@ -2680,6 +3179,238 @@ Namespace Lodestone.UI
         ' download page: loaders
         ' ------------------------------------------------------------------
 
+        ' ------------------------------------------------------------------
+        ' download page: loader panel (PCL2 linked rows)
+        ' ------------------------------------------------------------------
+
+        ' Which loader row is currently expanded, and the build the user picked
+        ' for it. Nothing is installed until 开始下载 is pressed.
+        Private _loaderRowKind As LoaderKind = LoaderKind.Vanilla
+        Private _loaderPickedBuild As LoaderBuild = Nothing
+        ' Bumped on every row click. A query result whose token is stale is
+        ' dropped, so clicking Forge then Fabric cannot leave Forge's reply
+        ' overwriting Fabric's panel. Replaces a global "querying" lock, which
+        ' made every other row unclickable while one request was in flight (and
+        ' permanently dead if that request never returned).
+        Private _loaderQueryToken As Integer = 0
+
+        Private Sub WireLoaderRows()
+            AddHandler BtnLoaderRowForge.Click, Sub(s, e) OnLoaderRowClick(LoaderKind.Forge)
+            AddHandler BtnLoaderRowNeoForge.Click, Sub(s, e) OnLoaderRowClick(LoaderKind.NeoForge)
+            AddHandler BtnLoaderRowFabric.Click, Sub(s, e) OnLoaderRowClick(LoaderKind.Fabric)
+            AddHandler BtnLoaderRowQuilt.Click, Sub(s, e) OnLoaderRowClick(LoaderKind.Quilt)
+            AddHandler BtnLoaderRowOptiFine.Click, Sub(s, e) OnLoaderRowClick(LoaderKind.OptiFine)
+            AddHandler BtnLoaderRowLiteLoader.Click, Sub(s, e) OnLoaderRowClick(LoaderKind.LiteLoader)
+            AddHandler BtnLoaderPick.Click, AddressOf OnLoaderPickClick
+            AddHandler BtnLoaderClear.Click, AddressOf OnLoaderClearClick
+            AddHandler TxtLoaderMc.TextChanged, Sub(s, e) ResetLoaderStates()
+        End Sub
+
+        ''' <summary>The status TextBlock that belongs to a loader row.</summary>
+        Private Function LoaderStateLabel(kind As LoaderKind) As TextBlock
+            Select Case kind
+                Case LoaderKind.Forge : Return TxtLoaderStateForge
+                Case LoaderKind.NeoForge : Return TxtLoaderStateNeoForge
+                Case LoaderKind.Fabric : Return TxtLoaderStateFabric
+                Case LoaderKind.Quilt : Return TxtLoaderStateQuilt
+                Case LoaderKind.OptiFine : Return TxtLoaderStateOptiFine
+                Case LoaderKind.LiteLoader : Return TxtLoaderStateLiteLoader
+                Case Else : Return Nothing
+            End Select
+        End Function
+
+        Private Sub SetLoaderState(kind As LoaderKind, text As String)
+            Dim label = LoaderStateLabel(kind)
+            If label IsNot Nothing Then label.Text = text
+            ApplyLoaderSignal(kind, text)
+        End Sub
+
+        ''' <summary>
+        ''' Paint the three signal bars for a loader row. The prototype encodes the
+        ''' four states by how many bars light up and in which colour:
+        '''   ok    (就绪)     all three, green
+        '''   info (获取中)   two, blue
+        '''   err  (失败)     one, red
+        '''   off  (可添加)   none, grey
+        ''' The row's state is derived from its status text so the two never disagree.
+        ''' </summary>
+        Private Sub ApplyLoaderSignal(kind As LoaderKind, text As String)
+            Dim bars = LoaderSignalBars(kind)
+            If bars Is Nothing Then Return
+
+            Dim tone As String
+            Dim lit As Integer
+            Dim label As String
+            Dim t = If(text, "")
+            If t.StartsWith("已安装") OrElse t.StartsWith("就绪") OrElse t.Contains("个版本可选") Then
+                tone = "SuccessBrush" : lit = 3 : label = "就绪"
+            ElseIf t.Contains("获取中") Then
+                tone = "InfoBrush" : lit = 2 : label = "获取中"
+            ElseIf t.Contains("失败") OrElse t.Contains("没有可用") Then
+                tone = "DangerBrush" : lit = 1 : label = "失败"
+            Else
+                tone = "NeutralBrush" : lit = 0 : label = "可添加"
+            End If
+
+            For i = 0 To 2
+                If bars(i) IsNot Nothing Then
+                    bars(i).SetResourceReference(
+                        Panel.BackgroundProperty,
+                        If(i < lit, tone, "NeutralBrush"))
+                End If
+            Next
+            Dim lbl = LoaderSigLabel(kind)
+            If lbl IsNot Nothing Then
+                lbl.Text = label
+                lbl.SetResourceReference(TextBlock.ForegroundProperty,
+                                         If(lit = 0, "TextMutedBrush", tone))
+            End If
+        End Sub
+
+        Private Function LoaderSignalBars(kind As LoaderKind) As Border()
+            Select Case kind
+                Case LoaderKind.Forge : Return {SigForge1, SigForge2, SigForge3}
+                Case LoaderKind.NeoForge : Return {SigNeoForge1, SigNeoForge2, SigNeoForge3}
+                Case LoaderKind.Fabric : Return {SigFabric1, SigFabric2, SigFabric3}
+                Case LoaderKind.Quilt : Return {SigQuilt1, SigQuilt2, SigQuilt3}
+                Case LoaderKind.OptiFine : Return {SigOptiFine1, SigOptiFine2, SigOptiFine3}
+                Case LoaderKind.LiteLoader : Return {SigLiteLoader1, SigLiteLoader2, SigLiteLoader3}
+                Case Else : Return Nothing
+            End Select
+        End Function
+
+        Private Function LoaderSigLabel(kind As LoaderKind) As TextBlock
+            Select Case kind
+                Case LoaderKind.Forge : Return TxtSigForge
+                Case LoaderKind.NeoForge : Return TxtSigNeoForge
+                Case LoaderKind.Fabric : Return TxtSigFabric
+                Case LoaderKind.Quilt : Return TxtSigQuilt
+                Case LoaderKind.OptiFine : Return TxtSigOptiFine
+                Case LoaderKind.LiteLoader : Return TxtSigLiteLoader
+                Case Else : Return Nothing
+            End Select
+        End Function
+
+        ''' <summary>
+        ''' Back to the idle state: every row says 可以添加 and any expanded picker
+        ''' closes. Called when the Minecraft version changes, because builds from
+        ''' the old version are no longer valid.
+        ''' </summary>
+        Private Sub ResetLoaderStates()
+            _loaderPickedBuild = Nothing
+            _loaderRowKind = LoaderKind.Vanilla
+            If PanelLoaderBuilds IsNot Nothing Then PanelLoaderBuilds.Visibility = Visibility.Collapsed
+            If LoaderBuildCombo IsNot Nothing Then LoaderBuildCombo.ItemsSource = Nothing
+            For Each k In {LoaderKind.Forge, LoaderKind.NeoForge, LoaderKind.Fabric,
+                           LoaderKind.Quilt, LoaderKind.OptiFine, LoaderKind.LiteLoader}
+                SetLoaderState(k, "可以添加")
+            Next
+        End Sub
+
+        ''' <summary>
+        ''' A loader row was clicked: query its builds for the current Minecraft
+        ''' version, show 获取中…… while that runs, then open the version picker.
+        '''
+        ''' Clicking the same row again closes the picker instead of re-querying.
+        ''' </summary>
+        Private Sub OnLoaderRowClick(kind As LoaderKind)
+            If _busy Then Return
+
+            If _loaderRowKind = kind AndAlso PanelLoaderBuilds.Visibility = Visibility.Visible Then
+                PanelLoaderBuilds.Visibility = Visibility.Collapsed
+                _loaderRowKind = LoaderKind.Vanilla
+                Return
+            End If
+
+            Dim mc = If(TxtLoaderMc.Text, "").Trim()
+            If mc.Length = 0 Then
+                Dim inst = CurrentInstance()
+                If inst IsNot Nothing Then
+                    mc = MinecraftVersionOf(inst)
+                    TxtLoaderMc.Text = mc
+                End If
+            End If
+            If mc.Length = 0 Then
+                SetLoaderState(kind, "请先填版本")
+                TxtLoaderStatus.Text = "请先填写 Minecraft 版本，例如 1.20.1。"
+                Return
+            End If
+
+            _loaderQueryToken += 1
+            Dim myToken = _loaderQueryToken
+            _loaderRowKind = kind
+            SetLoaderState(kind, "获取中……")
+            PanelLoaderBuilds.Visibility = Visibility.Collapsed
+            LoaderBuildCombo.ItemsSource = Nothing
+            TxtLoaderStatus.Text = "正在查询 " & kind.ToString() & " 可用版本…"
+
+            Dim loader As New LoaderInstaller(New GameLayout(_config.GameRoot))
+            Task.Run(Sub()
+                         Dim builds As List(Of LoaderBuild) = Nothing
+                         Dim failure As String = Nothing
+                         Try
+                             builds = loader.GetLoaderBuilds(kind, mc, CancellationToken.None)
+                         Catch ex As Exception
+                             failure = ex.Message
+                         End Try
+
+                         RunOnUi(Sub()
+                                     ' A newer row won the race: this reply is for a
+                                     ' row the user has already left behind.
+                                     If myToken <> _loaderQueryToken Then Return
+
+                                     If failure IsNot Nothing Then
+                                         SetLoaderState(kind, "查询失败")
+                                         TxtLoaderStatus.Text = "查询 " & kind.ToString() & " 失败：" & failure
+                                         AppendDownloadLog("[加载器] " & kind.ToString() & " 查询异常：" & failure)
+                                         Return
+                                     End If
+                                     If builds Is Nothing OrElse builds.Count = 0 Then
+                                         SetLoaderState(kind, "没有可用版本")
+                                         TxtLoaderStatus.Text = kind.ToString() & " 没有适配 " & mc & " 的版本。"
+                                         AppendDownloadLog("[加载器] " & kind.ToString() & " " & mc & " -> 0 个构建")
+                                         Return
+                                     End If
+
+                                     LoaderBuildCombo.ItemsSource = builds
+                                     LoaderBuildCombo.SelectedIndex = 0
+                                     TxtLoaderBuildTitle.Text = kind.ToString() & " 版本（" & builds.Count & " 个可用）"
+                                     PanelLoaderBuilds.Visibility = Visibility.Visible
+                                     SetLoaderState(kind, builds.Count & " 个版本可选")
+                                     TxtLoaderStatus.Text = "已选中 " & kind.ToString() & "，可在上方选具体版本，然后点「开始下载」。"
+                                     AppendDownloadLog("[加载器] " & kind.ToString() & " " & mc & " -> " & builds.Count & " 个构建")
+                                 End Sub)
+                     End Sub)
+        End Sub
+
+        ''' <summary>Confirm the highlighted build; the row then shows its version.</summary>
+        Private Sub OnLoaderPickClick(sender As Object, e As RoutedEventArgs)
+            Dim build = TryCast(LoaderBuildCombo.SelectedItem, LoaderBuild)
+            If build Is Nothing Then
+                TxtLoaderStatus.Text = "先在下拉框里选一个版本。"
+                Return
+            End If
+            _loaderPickedBuild = build
+            _loaderRowKind = build.Kind
+            SetLoaderState(build.Kind, build.LoaderVersion)
+            PanelLoaderBuilds.Visibility = Visibility.Collapsed
+            TxtLoaderStatus.Text = "已选择 " & build.Kind.ToString() & " " & build.LoaderVersion &
+                                   "。点「开始下载」安装。"
+        End Sub
+
+        Private Sub OnLoaderClearClick(sender As Object, e As RoutedEventArgs)
+            If _loaderRowKind <> LoaderKind.Vanilla Then SetLoaderState(_loaderRowKind, "可以添加")
+            _loaderPickedBuild = Nothing
+            _loaderRowKind = LoaderKind.Vanilla
+            PanelLoaderBuilds.Visibility = Visibility.Collapsed
+            LoaderBuildCombo.ItemsSource = Nothing
+            TxtLoaderStatus.Text = "已清除加载器选择。"
+        End Sub
+
+        ' ------------------------------------------------------------------
+        ' legacy loader entry points (kept working for the hidden controls)
+        ' ------------------------------------------------------------------
+
         Private Sub OnLoaderQueryClick(sender As Object, e As RoutedEventArgs)
             If _busy Then Return
             Dim mc = If(TxtLoaderMc.Text, "").Trim()
@@ -2729,9 +3460,12 @@ Namespace Lodestone.UI
 
         Private Sub OnLoaderInstallClick(sender As Object, e As RoutedEventArgs)
             If _busy Then Return
-            Dim build = TryCast(LoaderBuildCombo.SelectedItem, LoaderBuild)
+            ' The panel's 开始下载 uses the build confirmed in a row; the old flow
+            ' (pick in the combo, press install) still works via the fallback.
+            Dim build = _loaderPickedBuild
+            If build Is Nothing Then build = TryCast(LoaderBuildCombo.SelectedItem, LoaderBuild)
             If build Is Nothing Then
-                TxtLoaderStatus.Text = "请先查询并选择要安装的加载器版本。"
+                TxtLoaderStatus.Text = "先点一个加载器，选好版本，再点「开始下载」。"
                 Return
             End If
 
@@ -2799,18 +3533,19 @@ Namespace Lodestone.UI
         ''' </summary>
         Private Function EnsureGameRoot(ByRef root As String) As String
             If String.IsNullOrWhiteSpace(root) Then
-                Return "游戏目录为空。请在「设置 → 目录与身份」里选择一个目录。"
+                Return "游戏目录为空。" & Environment.NewLine &
+                       "请到「设置 → 目录与身份」里点「浏览…」选一个目录，例如 D:\Minecraft。"
             End If
             Try
                 If Not Directory.Exists(root) Then Directory.CreateDirectory(root)
             Catch ex As UnauthorizedAccessException
-                Return "无法创建游戏目录：" & root & "（拒绝访问）。" & Environment.NewLine &
-                       "请在「设置 → 目录与身份」里换一个可写的目录。"
+                Return DescribeUnwritableRoot(root, "拒绝访问")
             Catch ex As IOException
                 Return "无法创建游戏目录：" & root & "（" & ex.Message & "）。" & Environment.NewLine &
-                       "请检查磁盘空间或换一个目录。"
+                       "请检查磁盘空间，或到「设置 → 目录与身份」换一个目录，例如 D:\Minecraft。"
             Catch ex As Exception
-                Return "无法创建游戏目录：" & root & "（" & ex.Message & "）。"
+                Return "无法创建游戏目录：" & root & "（" & ex.Message & "）。" & Environment.NewLine &
+                       "请到「设置 → 目录与身份」换一个目录。"
             End Try
 
             ' Creating the folder is not enough: a read-only or policy-restricted
@@ -2822,13 +3557,47 @@ Namespace Lodestone.UI
                 IO.File.WriteAllText(probe, "ok")
                 IO.File.Delete(probe)
             Catch ex As UnauthorizedAccessException
-                Return "游戏目录不可写：" & root & "（拒绝访问）。" & Environment.NewLine &
-                       "请在「设置 → 目录与身份」里换一个可写的目录。"
+                Return DescribeUnwritableRoot(root, "目录存在但不可写")
             Catch ex As Exception
-                Return "游戏目录不可写：" & root & "（" & ex.Message & "）。"
+                Return "游戏目录不可写：" & root & "（" & ex.Message & "）。" & Environment.NewLine &
+                       "请到「设置 → 目录与身份」换一个目录，例如 D:\Minecraft。"
             End Try
 
             Return Nothing
+        End Function
+
+        ''' <summary>
+        ''' Explain a rejected directory in terms the user can act on: what failed,
+        ''' the exact path, the concrete next click, and a suggested alternative.
+        ''' A bare "access denied" plus a path leaves people stuck.
+        ''' </summary>
+        Private Shared Function DescribeUnwritableRoot(root As String, reason As String) As String
+            Dim suggestion = SuggestedGameRoot(root)
+            Return "无法使用游戏目录（" & reason & "）：" & Environment.NewLine &
+                   "  " & root & Environment.NewLine & Environment.NewLine &
+                   "怎么办：" & Environment.NewLine &
+                   "  1) 打开「设置 → 目录与身份」，点「浏览…」选一个你自己有写权限的目录；" & Environment.NewLine &
+                   "  2) 或者直接点下面的「用推荐目录」，改成 " & suggestion & "；" & Environment.NewLine &
+                   "  3) 也常见于：OneDrive/受控文件夹访问 把这个目录锁了，或该目录属于别的用户。" & Environment.NewLine &
+                   "改完再点一次安装即可，不需要重启启动器。"
+        End Function
+
+        ''' <summary>
+        ''' A writable-looking default next to the user profile. Chosen over a
+        ''' second location under AppData because AppData is exactly what policy
+        ''' and OneDrive protection tend to block.
+        ''' </summary>
+        Private Shared Function SuggestedGameRoot(currentRoot As String) As String
+            Try
+                Dim drive = "D:"
+                If Not String.IsNullOrEmpty(currentRoot) AndAlso currentRoot.Length >= 2 Then
+                    Dim candidate = Char.ToUpperInvariant(currentRoot(0)) & ":"
+                    If candidate <> "C:" Then drive = candidate
+                End If
+                Return drive & "\Minecraft"
+            Catch
+                Return "D:\Minecraft"
+            End Try
         End Function
 
         ''' <summary>
@@ -2847,6 +3616,59 @@ Namespace Lodestone.UI
                             MessageBoxButton.OK, MessageBoxImage.Warning)
             Return False
         End Function
+
+        ''' <summary>
+        ''' Show or hide the 结束游戏 row. Collapsed (not merely disabled) while
+        ''' nothing is running: a permanent dead button reads as a defect, and the
+        ''' Auto-sized row gives the space back when hidden.
+        ''' </summary>
+        Private Sub ShowRunningPanel(show As Boolean)
+            If PanelRunning Is Nothing Then Return
+            _gameRunning = show
+            PanelRunning.Visibility = If(show, Visibility.Visible, Visibility.Collapsed)
+            UpdateStatusPill()
+            If show Then
+                StartRunTimer()
+            Else
+                StopRunTimer()
+            End If
+        End Sub
+
+        ' True between a successful launch and the game exit. Drives the status pill.
+        Private _gameRunning As Boolean = False
+
+        ''' <summary>When the running game was started, for the elapsed-time label.</summary>
+        Private _runStartedAt As DateTime = DateTime.MinValue
+        Private _runTimer As System.Windows.Threading.DispatcherTimer = Nothing
+
+        Private Sub StartRunTimer()
+            _runStartedAt = DateTime.Now
+            If TxtRunTime IsNot Nothing Then TxtRunTime.Text = "已运行 00:00"
+            If _runTimer Is Nothing Then
+                _runTimer = New System.Windows.Threading.DispatcherTimer()
+                _runTimer.Interval = TimeSpan.FromSeconds(1)
+                AddHandler _runTimer.Tick, AddressOf OnRunTimerTick
+            End If
+            _runTimer.Start()
+        End Sub
+
+        Private Sub StopRunTimer()
+            If _runTimer IsNot Nothing Then _runTimer.Stop()
+            If TxtRunTime IsNot Nothing Then TxtRunTime.Text = "已运行 00:00"
+        End Sub
+
+        Private Sub OnRunTimerTick(sender As Object, e As EventArgs)
+            If TxtRunTime Is Nothing Then Return
+            If _runStartedAt = DateTime.MinValue Then Return
+            Dim elapsed = DateTime.Now - _runStartedAt
+            If elapsed.TotalHours >= 1 Then
+                TxtRunTime.Text = "已运行 " & CInt(elapsed.TotalHours).ToString("00") & ":" &
+                                  elapsed.Minutes.ToString("00") & ":" & elapsed.Seconds.ToString("00")
+            Else
+                TxtRunTime.Text = "已运行 " & elapsed.Minutes.ToString("00") & ":" &
+                                  elapsed.Seconds.ToString("00")
+            End If
+        End Sub
 
         Private Sub BeginWork()
             _busy = True
@@ -2871,7 +3693,7 @@ Namespace Lodestone.UI
                         Dim hasSelection = InstanceList.SelectedItem IsNot Nothing
                         BtnRenameInstance.IsEnabled = hasSelection
                         BtnDeleteInstance.IsEnabled = hasSelection
-                        If Not keepStopEnabled Then BtnStop.IsEnabled = False
+                        If Not keepStopEnabled Then ShowRunningPanel(False)
                     End Sub)
         End Sub
 
@@ -2900,6 +3722,117 @@ Namespace Lodestone.UI
 
         Private Sub SetStatus(text As String)
             TxtStatus.Text = If(text, "")
+            UpdateStatusPill()
+        End Sub
+
+        ''' <summary>
+        ''' Keep the top-bar status pill in sync: the dot is green while something is
+        ''' running, neutral otherwise, and the text names the instance plus state.
+        ''' </summary>
+        Private Sub UpdateStatusPill()
+            If TxtStatusPill Is Nothing Then Return
+            Dim inst = CurrentInstance()
+            Dim name = If(inst IsNot Nothing, inst.DisplayName, "未选择版本")
+            Dim state = If(_gameRunning, "运行中", "空闲")
+            TxtStatusPill.Text = name & " · " & state
+            If EllipseStatusDot IsNot Nothing Then
+                EllipseStatusDot.SetResourceReference(
+                    System.Windows.Shapes.Shape.FillProperty,
+                    If(_gameRunning, "SuccessBrush", "NeutralBrush"))
+                If _gameRunning Then
+                    StartDotPulse()
+                Else
+                    StopDotPulse()
+                End If
+            End If
+        End Sub
+
+        ' The prototype pulses the status dot while a game runs; a still dot reads
+        ' as "nothing happening" even when the label says 运行中.
+        Private _dotPulse As System.Windows.Media.Animation.Storyboard = Nothing
+
+        Private Sub StartDotPulse()
+            If EllipseStatusDot Is Nothing Then Return
+            If _dotPulse IsNot Nothing Then Return
+            Dim anim As New System.Windows.Media.Animation.DoubleAnimation(1.0, 0.4,
+                New Duration(TimeSpan.FromSeconds(0.8))) With {
+                .AutoReverse = True,
+                .RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever
+            }
+            System.Windows.Media.Animation.Storyboard.SetTarget(anim, EllipseStatusDot)
+            System.Windows.Media.Animation.Storyboard.SetTargetProperty(anim,
+                New PropertyPath(UIElement.OpacityProperty))
+            _dotPulse = New System.Windows.Media.Animation.Storyboard()
+            _dotPulse.Children.Add(anim)
+            _dotPulse.Begin()
+        End Sub
+
+        Private Sub StopDotPulse()
+            If _dotPulse IsNot Nothing Then
+                _dotPulse.Stop()
+                _dotPulse = Nothing
+            End If
+            If EllipseStatusDot IsNot Nothing Then EllipseStatusDot.Opacity = 1.0
+        End Sub
+
+        ''' <summary>
+        ''' Surface a rejected game directory in the settings pane, right next to the
+        ''' box that owns it, instead of only when an install is attempted.
+        ''' </summary>
+        Private Sub RefreshRootWarning()
+            If PanelRootWarning Is Nothing Then Return
+            Dim root = If(TxtGameRoot.Text, "").Trim()
+            Dim problem = EnsureGameRoot(root)
+            If problem Is Nothing Then
+                PanelRootWarning.Visibility = Visibility.Collapsed
+                TxtRootWarning.Visibility = Visibility.Collapsed
+                TxtGameRoot.ClearValue(TextBox.BorderBrushProperty)
+                TxtGameRoot.ClearValue(TextBox.BackgroundProperty)
+                Return
+            End If
+            ' Collapse the multi-line explanation to the first line in the inline
+            ' label; the full guidance sits in the blue info box below it.
+            Dim firstLine = problem.Split(Environment.NewLine.ToCharArray())(0)
+            TxtRootWarning.Text = firstLine
+            TxtRootWarning.Visibility = Visibility.Visible
+            PanelRootWarning.Visibility = Visibility.Visible
+            ' Red frame on the box itself, like .bad in the prototype.
+            TxtGameRoot.SetResourceReference(TextBox.BorderBrushProperty, "DangerBrush")
+            TxtGameRoot.SetResourceReference(TextBox.BackgroundProperty, "DangerPaleBrush")
+        End Sub
+
+        Private Sub OnGameRootLostFocus(sender As Object, e As RoutedEventArgs)
+            RefreshRootWarning()
+        End Sub
+
+        Private Sub OnUseSuggestedRootClick(sender As Object, e As RoutedEventArgs)
+            Dim suggested = SuggestedGameRoot(If(TxtGameRoot.Text, "").Trim())
+            TxtGameRoot.Text = suggested
+            _config.GameRoot = suggested
+            _config.Save()
+            RefreshRootWarning()
+            If PanelRootWarning.Visibility = Visibility.Collapsed Then
+                SetStatus("游戏目录已改为 " & suggested & "。")
+            Else
+                SetStatus("推荐目录也不可写，请手动选一个目录。")
+            End If
+        End Sub
+
+        ''' <summary>Open the parent folder so the user can see the permissions.</summary>
+        Private Sub OnOpenParentDirClick(sender As Object, e As RoutedEventArgs)
+            Dim root = If(TxtGameRoot.Text, "").Trim()
+            If root.Length = 0 Then Return
+            Try
+                Dim parent = IO.Path.GetDirectoryName(root)
+                If String.IsNullOrEmpty(parent) Then parent = root
+                If Not IO.Directory.Exists(parent) Then
+                    SetStatus("父目录不存在：" & parent)
+                    Return
+                End If
+                Diagnostics.Process.Start(New Diagnostics.ProcessStartInfo(parent) With {.UseShellExecute = True})
+            Catch ex As Exception
+                SetStatus("无法打开目录：" & ex.Message)
+            End Try
         End Sub
 
         ''' <summary>Copy the whole log; clipboard failures are shown, not ignored.</summary>
@@ -2937,6 +3870,25 @@ Namespace Lodestone.UI
             TxtLogHint.Text = message
         End Sub
 
+        Private Sub OnClearLogClick(sender As Object, e As RoutedEventArgs)
+            If LogBox IsNot Nothing Then LogBox.Clear()
+            If LaunchLogBox IsNot Nothing Then LaunchLogBox.Clear()
+            If DrawerLogBox IsNot Nothing Then DrawerLogBox.Clear()
+            ShowLogHint("日志已清空。")
+        End Sub
+
+        ' Follow new lines automatically; the prototype exposes this as a toggle so
+        ' a user reading an old stack trace is not dragged to the bottom.
+        Private _autoScroll As Boolean = True
+
+        Private Sub OnToggleAutoScrollClick(sender As Object, e As RoutedEventArgs)
+            _autoScroll = Not _autoScroll
+            If BtnAutoScroll IsNot Nothing Then
+                BtnAutoScroll.Content = If(_autoScroll, "自动滚动：开", "自动滚动：关")
+            End If
+            ShowLogHint(If(_autoScroll, "新日志会自动滚动到末尾。", "已停止自动滚动。"))
+        End Sub
+
         ''' <summary>
         ''' Turn a failed background operation into something the user can act on.
         ''' The raw exception goes to the log; the status line gets a short Chinese
@@ -2959,18 +3911,26 @@ Namespace Lodestone.UI
             AppendLog("[" & action & "] " & hint.Replace(Environment.NewLine, " "))
             AppendLog("[" & action & "] 技术细节：" & ex.ToString())
             FinishWork(action & "：" & hint.Split(Environment.NewLine.ToCharArray())(0))
+            ShowToast(action & "失败：" & hint.Split(Environment.NewLine.ToCharArray())(0), "err")
         End Sub
 
         Private Sub AppendLog(line As String)
             If line Is Nothing Then Return
             RunOnUi(Sub()
                         LogBox.AppendText(line & Convert.ToChar(13) & Convert.ToChar(10))
-                        LogBox.ScrollToEnd()
+                        If _autoScroll Then LogBox.ScrollToEnd()
                         ' Mirror into the collapsible launch-page log so users can
                         ' watch progress without switching to the 更多 page.
                         If LaunchLogBox IsNot Nothing Then
                             LaunchLogBox.AppendText(line & Convert.ToChar(13) & Convert.ToChar(10))
-                            LaunchLogBox.ScrollToEnd()
+                            If _autoScroll Then LaunchLogBox.ScrollToEnd()
+                        End If
+                        ' And into the right-hand drawer when it is open.
+                        If DrawerLogBox IsNot Nothing AndAlso
+                           PanelLogDrawer IsNot Nothing AndAlso
+                           PanelLogDrawer.Visibility = Visibility.Visible Then
+                            DrawerLogBox.AppendText(line & Convert.ToChar(13) & Convert.ToChar(10))
+                            DrawerLogBox.ScrollToEnd()
                         End If
                     End Sub)
         End Sub
