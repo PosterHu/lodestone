@@ -134,6 +134,8 @@ Namespace Lodestone.UI
             AddHandler TxtGameRoot.LostFocus, AddressOf OnGameRootLostFocus
             AddHandler BtnCopyLog.Click, AddressOf OnCopyLogClick
             AddHandler BtnSaveLog.Click, AddressOf OnSaveLogClick
+            AddHandler BtnClearLog.Click, AddressOf OnClearLogClick
+            AddHandler BtnAutoScroll.Click, AddressOf OnToggleAutoScrollClick
             AddHandler ComboTheme.SelectionChanged, AddressOf OnThemeChanged
             AddHandler BtnEntryPackImport.Click, AddressOf OnEntryPackImportClick
             AddHandler BtnEntryPackExport.Click, AddressOf OnEntryPackExportClick
@@ -154,6 +156,10 @@ Namespace Lodestone.UI
             ' Homepage quick shortcuts reuse the drawer handlers; no new logic.
             AddHandler BtnQuickRefresh.Click, AddressOf OnRefreshClick
             AddHandler BtnQuickOpenFolder.Click, AddressOf OnOpenFolderClick
+            ' The right column duplicates the centre setrows on purpose (prototype
+            ' has both); wire them to the same handlers so there is one behaviour.
+            AddHandler BtnQuickVersionSettings.Click, AddressOf OnVersionSettingsClick
+            AddHandler BtnQuickAccount.Click, AddressOf OnAccountManageClick
             AddHandler BtnNewInstance.Click, AddressOf OnNewInstanceClick
             AddHandler BtnRenameInstance.Click, AddressOf OnRenameInstanceClick
             AddHandler BtnDeleteInstance.Click, AddressOf OnDeleteInstanceClick
@@ -3216,7 +3222,74 @@ Namespace Lodestone.UI
         Private Sub SetLoaderState(kind As LoaderKind, text As String)
             Dim label = LoaderStateLabel(kind)
             If label IsNot Nothing Then label.Text = text
+            ApplyLoaderSignal(kind, text)
         End Sub
+
+        ''' <summary>
+        ''' Paint the three signal bars for a loader row. The prototype encodes the
+        ''' four states by how many bars light up and in which colour:
+        '''   ok    (就绪)     all three, green
+        '''   info (获取中)   two, blue
+        '''   err  (失败)     one, red
+        '''   off  (可添加)   none, grey
+        ''' The row's state is derived from its status text so the two never disagree.
+        ''' </summary>
+        Private Sub ApplyLoaderSignal(kind As LoaderKind, text As String)
+            Dim bars = LoaderSignalBars(kind)
+            If bars Is Nothing Then Return
+
+            Dim tone As String
+            Dim lit As Integer
+            Dim label As String
+            Dim t = If(text, "")
+            If t.StartsWith("已安装") OrElse t.StartsWith("就绪") OrElse t.Contains("个版本可选") Then
+                tone = "SuccessBrush" : lit = 3 : label = "就绪"
+            ElseIf t.Contains("获取中") Then
+                tone = "InfoBrush" : lit = 2 : label = "获取中"
+            ElseIf t.Contains("失败") OrElse t.Contains("没有可用") Then
+                tone = "DangerBrush" : lit = 1 : label = "失败"
+            Else
+                tone = "NeutralBrush" : lit = 0 : label = "可添加"
+            End If
+
+            For i = 0 To 2
+                If bars(i) IsNot Nothing Then
+                    bars(i).SetResourceReference(
+                        Panel.BackgroundProperty,
+                        If(i < lit, tone, "NeutralBrush"))
+                End If
+            Next
+            Dim lbl = LoaderSigLabel(kind)
+            If lbl IsNot Nothing Then
+                lbl.Text = label
+                lbl.SetResourceReference(TextBlock.ForegroundProperty,
+                                         If(lit = 0, "TextMutedBrush", tone))
+            End If
+        End Sub
+
+        Private Function LoaderSignalBars(kind As LoaderKind) As Border()
+            Select Case kind
+                Case LoaderKind.Forge : Return {SigForge1, SigForge2, SigForge3}
+                Case LoaderKind.NeoForge : Return {SigNeoForge1, SigNeoForge2, SigNeoForge3}
+                Case LoaderKind.Fabric : Return {SigFabric1, SigFabric2, SigFabric3}
+                Case LoaderKind.Quilt : Return {SigQuilt1, SigQuilt2, SigQuilt3}
+                Case LoaderKind.OptiFine : Return {SigOptiFine1, SigOptiFine2, SigOptiFine3}
+                Case LoaderKind.LiteLoader : Return {SigLiteLoader1, SigLiteLoader2, SigLiteLoader3}
+                Case Else : Return Nothing
+            End Select
+        End Function
+
+        Private Function LoaderSigLabel(kind As LoaderKind) As TextBlock
+            Select Case kind
+                Case LoaderKind.Forge : Return TxtSigForge
+                Case LoaderKind.NeoForge : Return TxtSigNeoForge
+                Case LoaderKind.Fabric : Return TxtSigFabric
+                Case LoaderKind.Quilt : Return TxtSigQuilt
+                Case LoaderKind.OptiFine : Return TxtSigOptiFine
+                Case LoaderKind.LiteLoader : Return TxtSigLiteLoader
+                Case Else : Return Nothing
+            End Select
+        End Function
 
         ''' <summary>
         ''' Back to the idle state: every row says 可以添加 and any expanded picker
@@ -3666,7 +3739,40 @@ Namespace Lodestone.UI
                 EllipseStatusDot.SetResourceReference(
                     System.Windows.Shapes.Shape.FillProperty,
                     If(_gameRunning, "SuccessBrush", "NeutralBrush"))
+                If _gameRunning Then
+                    StartDotPulse()
+                Else
+                    StopDotPulse()
+                End If
             End If
+        End Sub
+
+        ' The prototype pulses the status dot while a game runs; a still dot reads
+        ' as "nothing happening" even when the label says 运行中.
+        Private _dotPulse As System.Windows.Media.Animation.Storyboard = Nothing
+
+        Private Sub StartDotPulse()
+            If EllipseStatusDot Is Nothing Then Return
+            If _dotPulse IsNot Nothing Then Return
+            Dim anim As New System.Windows.Media.Animation.DoubleAnimation(1.0, 0.4,
+                New Duration(TimeSpan.FromSeconds(0.8))) With {
+                .AutoReverse = True,
+                .RepeatBehavior = System.Windows.Media.Animation.RepeatBehavior.Forever
+            }
+            System.Windows.Media.Animation.Storyboard.SetTarget(anim, EllipseStatusDot)
+            System.Windows.Media.Animation.Storyboard.SetTargetProperty(anim,
+                New PropertyPath(UIElement.OpacityProperty))
+            _dotPulse = New System.Windows.Media.Animation.Storyboard()
+            _dotPulse.Children.Add(anim)
+            _dotPulse.Begin()
+        End Sub
+
+        Private Sub StopDotPulse()
+            If _dotPulse IsNot Nothing Then
+                _dotPulse.Stop()
+                _dotPulse = Nothing
+            End If
+            If EllipseStatusDot IsNot Nothing Then EllipseStatusDot.Opacity = 1.0
         End Sub
 
         ''' <summary>
@@ -3679,13 +3785,20 @@ Namespace Lodestone.UI
             Dim problem = EnsureGameRoot(root)
             If problem Is Nothing Then
                 PanelRootWarning.Visibility = Visibility.Collapsed
+                TxtRootWarning.Visibility = Visibility.Collapsed
+                TxtGameRoot.ClearValue(TextBox.BorderBrushProperty)
+                TxtGameRoot.ClearValue(TextBox.BackgroundProperty)
                 Return
             End If
-            ' Collapse the multi-line explanation to the first line here; the full
-            ' guidance is shown in the dialog when the user actually tries to install.
+            ' Collapse the multi-line explanation to the first line in the inline
+            ' label; the full guidance sits in the blue info box below it.
             Dim firstLine = problem.Split(Environment.NewLine.ToCharArray())(0)
             TxtRootWarning.Text = firstLine
+            TxtRootWarning.Visibility = Visibility.Visible
             PanelRootWarning.Visibility = Visibility.Visible
+            ' Red frame on the box itself, like .bad in the prototype.
+            TxtGameRoot.SetResourceReference(TextBox.BorderBrushProperty, "DangerBrush")
+            TxtGameRoot.SetResourceReference(TextBox.BackgroundProperty, "DangerPaleBrush")
         End Sub
 
         Private Sub OnGameRootLostFocus(sender As Object, e As RoutedEventArgs)
@@ -3757,6 +3870,25 @@ Namespace Lodestone.UI
             TxtLogHint.Text = message
         End Sub
 
+        Private Sub OnClearLogClick(sender As Object, e As RoutedEventArgs)
+            If LogBox IsNot Nothing Then LogBox.Clear()
+            If LaunchLogBox IsNot Nothing Then LaunchLogBox.Clear()
+            If DrawerLogBox IsNot Nothing Then DrawerLogBox.Clear()
+            ShowLogHint("日志已清空。")
+        End Sub
+
+        ' Follow new lines automatically; the prototype exposes this as a toggle so
+        ' a user reading an old stack trace is not dragged to the bottom.
+        Private _autoScroll As Boolean = True
+
+        Private Sub OnToggleAutoScrollClick(sender As Object, e As RoutedEventArgs)
+            _autoScroll = Not _autoScroll
+            If BtnAutoScroll IsNot Nothing Then
+                BtnAutoScroll.Content = If(_autoScroll, "自动滚动：开", "自动滚动：关")
+            End If
+            ShowLogHint(If(_autoScroll, "新日志会自动滚动到末尾。", "已停止自动滚动。"))
+        End Sub
+
         ''' <summary>
         ''' Turn a failed background operation into something the user can act on.
         ''' The raw exception goes to the log; the status line gets a short Chinese
@@ -3786,12 +3918,12 @@ Namespace Lodestone.UI
             If line Is Nothing Then Return
             RunOnUi(Sub()
                         LogBox.AppendText(line & Convert.ToChar(13) & Convert.ToChar(10))
-                        LogBox.ScrollToEnd()
+                        If _autoScroll Then LogBox.ScrollToEnd()
                         ' Mirror into the collapsible launch-page log so users can
                         ' watch progress without switching to the 更多 page.
                         If LaunchLogBox IsNot Nothing Then
                             LaunchLogBox.AppendText(line & Convert.ToChar(13) & Convert.ToChar(10))
-                            LaunchLogBox.ScrollToEnd()
+                            If _autoScroll Then LaunchLogBox.ScrollToEnd()
                         End If
                         ' And into the right-hand drawer when it is open.
                         If DrawerLogBox IsNot Nothing AndAlso

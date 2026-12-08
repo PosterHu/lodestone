@@ -137,11 +137,26 @@
                                             <TextBlock Text="已安装" FontSize="10"
                                                        Foreground="{DynamicResource SuccessBrush}"
                                                        Visibility="{Binding InstalledVisibility}" Margin="0,4,0,0" />
+                                            <!-- Installed versions show a green, disabled
+                                                 "已安装" chip instead of an 安装 button, matching
+                                                 the prototype's .vercard button.done. -->
                                             <Button Content="安装" Tag="{Binding}" Margin="0,6,0,0"
-                                                    HorizontalAlignment="Left"
-                                                    Style="{StaticResource PclPrimaryButton}"
-                                                    FontSize="11" Padding="10,3"
-                                                    Click="VersionCardInstall_Click" />
+                                                    HorizontalAlignment="Left" FontSize="11"
+                                                    Padding="10,3"
+                                                    Click="VersionCardInstall_Click">
+                                                <Button.Style>
+                                                    <Style TargetType="Button" BasedOn="{StaticResource PclPrimaryButton}">
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsInstalled}" Value="True">
+                                                                <Setter Property="Content" Value="已安装" />
+                                                                <Setter Property="IsEnabled" Value="False" />
+                                                                <Setter Property="Background" Value="{DynamicResource SuccessPaleBrush}" />
+                                                                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Button.Style>
+                                            </Button>
                                         </StackPanel>
                                     </Border>
                                 </DataTemplate>
@@ -484,16 +499,47 @@
                                                Foreground="{DynamicResource TextSecondaryBrush}" />
                                 </Border>
                                 <StackPanel Margin="12">
-                                    <Button x:Name="BtnQuickOpenFolder" Content="📁  打开目录"
+                                    <!-- .entry cards: same handlers as the centre setrows,
+                                         so the right column is a second route, not a
+                                         second implementation. -->
+                                    <Button x:Name="BtnQuickVersionSettings" Style="{StaticResource PclButton}"
+                                            Margin="0,0,0,6" HorizontalContentAlignment="Stretch"
+                                            Padding="10,9">
+                                        <StackPanel>
+                                            <TextBlock Text="版本设置 ↗" FontSize="12" FontWeight="Bold"
+                                                       HorizontalAlignment="Left"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock Text="模组管理 · 内存 · 窗口" FontSize="10"
+                                                       HorizontalAlignment="Left" Margin="0,2,0,0"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="BtnQuickAccount" Style="{StaticResource PclButton}"
+                                            Margin="0,0,0,6" HorizontalContentAlignment="Stretch"
+                                            Padding="10,9">
+                                        <StackPanel>
+                                            <TextBlock Text="账号管理 ↗" FontSize="12" FontWeight="Bold"
+                                                       HorizontalAlignment="Left"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock x:Name="TxtQuickAccountSub" Text="离线 · Player" FontSize="10"
+                                                       HorizontalAlignment="Left" Margin="0,2,0,0"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       TextTrimming="CharacterEllipsis" />
+                                        </StackPanel>
+                                    </Button>
+                                    <Button x:Name="BtnQuickOpenFolder" Content="打开目录"
                                             Style="{StaticResource PclButton}" Margin="0,0,0,6" />
-                                    <Button x:Name="BtnQuickRefresh" Content="↻  刷新实例"
+                                    <Button x:Name="BtnQuickRefresh" Content="刷新实例"
                                             Style="{StaticResource PclButton}" Margin="0,0,0,6" />
-                                    <Button x:Name="BtnRefresh" Content="↻  刷新"
+                                    <Button x:Name="BtnRefresh" Content="刷新"
                                             Style="{StaticResource PclButton}" Visibility="Collapsed" />
-                                    <Button x:Name="BtnOpenFolder" Content="📁  打开目录"
+                                    <Button x:Name="BtnOpenFolder" Content="打开目录"
                                             Style="{StaticResource PclButton}" Visibility="Collapsed" />
-                                    <TextBlock Text="快捷键：Ctrl+K 命令面板 · Esc 关闭浮层"
-                                               Style="{StaticResource PclHint}" />
+                                    <TextBlock Text="快捷键" Style="{StaticResource PclHint}" Margin="0,6,0,2" />
+                                    <TextBlock Text="Ctrl+K　命令面板" FontSize="10"
+                                               Foreground="{DynamicResource TextMutedBrush}" />
+                                    <TextBlock Text="Esc　　　关闭浮层" FontSize="10"
+                                               Foreground="{DynamicResource TextMutedBrush}" />
                                 </StackPanel>
                             </StackPanel>
                         </Border>
@@ -882,6 +928,108 @@
                                                 <TextBlock x:Name="TxtLoaderStateForge" Text="可以安装" FontSize="11"
                                                            Foreground="{DynamicResource TextSecondaryBrush}"
                                                            Margin="0,2,0,0" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                        VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border x:Name="SigForge1" Width="4" Height="5" CornerRadius="1"
+                                                            Background="{DynamicResource NeutralBrush}"
+                                                            VerticalAlignment="Bottom" />
+                                                    <Border x:Name="SigForge2" Width="4" Height="8" CornerRadius="1"
+                                                            Background="{DynamicResource NeutralBrush}"
+                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                    <Border x:Name="SigForge3" Width="4" Height="11" CornerRadius="1"
+                                                            Background="{DynamicResource NeutralBrush}"
+                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                </StackPanel>
+                                                <TextBlock x:Name="TxtSigForge" Text="可添加" FontSize="10" FontWeight="Bold"
+                                                           VerticalAlignment="Center" Margin="5,0,0,0"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                        VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border x:Name="SigNeoForge1" Width="4" Height="5" CornerRadius="1"
+                                                            Background="{DynamicResource NeutralBrush}"
+                                                            VerticalAlignment="Bottom" />
+                                                    <Border x:Name="SigNeoForge2" Width="4" Height="8" CornerRadius="1"
+                                                            Background="{DynamicResource NeutralBrush}"
+                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                    <Border x:Name="SigNeoForge3" Width="4" Height="11" CornerRadius="1"
+                                                            Background="{DynamicResource NeutralBrush}"
+                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                </StackPanel>
+                                                <TextBlock x:Name="TxtSigNeoForge" Text="可添加" FontSize="10" FontWeight="Bold"
+                                                           VerticalAlignment="Center" Margin="5,0,0,0"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                        VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border x:Name="SigFabric1" Width="4" Height="5" CornerRadius="1"
+                                                            Background="{DynamicResource NeutralBrush}"
+                                                            VerticalAlignment="Bottom" />
+                                                    <Border x:Name="SigFabric2" Width="4" Height="8" CornerRadius="1"
+                                                            Background="{DynamicResource NeutralBrush}"
+                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                    <Border x:Name="SigFabric3" Width="4" Height="11" CornerRadius="1"
+                                                            Background="{DynamicResource NeutralBrush}"
+                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                </StackPanel>
+                                                <TextBlock x:Name="TxtSigFabric" Text="可添加" FontSize="10" FontWeight="Bold"
+                                                           VerticalAlignment="Center" Margin="5,0,0,0"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                        VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border x:Name="SigQuilt1" Width="4" Height="5" CornerRadius="1"
+                                                            Background="{DynamicResource NeutralBrush}"
+                                                            VerticalAlignment="Bottom" />
+                                                    <Border x:Name="SigQuilt2" Width="4" Height="8" CornerRadius="1"
+                                                            Background="{DynamicResource NeutralBrush}"
+                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                    <Border x:Name="SigQuilt3" Width="4" Height="11" CornerRadius="1"
+                                                            Background="{DynamicResource NeutralBrush}"
+                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                </StackPanel>
+                                                <TextBlock x:Name="TxtSigQuilt" Text="可添加" FontSize="10" FontWeight="Bold"
+                                                           VerticalAlignment="Center" Margin="5,0,0,0"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                        VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border x:Name="SigOptiFine1" Width="4" Height="5" CornerRadius="1"
+                                                            Background="{DynamicResource NeutralBrush}"
+                                                            VerticalAlignment="Bottom" />
+                                                    <Border x:Name="SigOptiFine2" Width="4" Height="8" CornerRadius="1"
+                                                            Background="{DynamicResource NeutralBrush}"
+                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                    <Border x:Name="SigOptiFine3" Width="4" Height="11" CornerRadius="1"
+                                                            Background="{DynamicResource NeutralBrush}"
+                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                </StackPanel>
+                                                <TextBlock x:Name="TxtSigOptiFine" Text="可添加" FontSize="10" FontWeight="Bold"
+                                                           VerticalAlignment="Center" Margin="5,0,0,0"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                            </StackPanel>
+                                            <StackPanel Grid.Column="2" Orientation="Horizontal"
+                                                        VerticalAlignment="Center" Margin="0,0,10,0">
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Border x:Name="SigLiteLoader1" Width="4" Height="5" CornerRadius="1"
+                                                            Background="{DynamicResource NeutralBrush}"
+                                                            VerticalAlignment="Bottom" />
+                                                    <Border x:Name="SigLiteLoader2" Width="4" Height="8" CornerRadius="1"
+                                                            Background="{DynamicResource NeutralBrush}"
+                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                    <Border x:Name="SigLiteLoader3" Width="4" Height="11" CornerRadius="1"
+                                                            Background="{DynamicResource NeutralBrush}"
+                                                            VerticalAlignment="Bottom" Margin="2,0,0,0" />
+                                                </StackPanel>
+                                                <TextBlock x:Name="TxtSigLiteLoader" Text="可添加" FontSize="10" FontWeight="Bold"
+                                                           VerticalAlignment="Center" Margin="5,0,0,0"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
                                             </StackPanel>
                                             <TextBlock Grid.Column="3" Text="›" FontSize="14"
                                                        VerticalAlignment="Center" Margin="10,0,0,0"
@@ -1431,7 +1579,13 @@
                                     <Button x:Name="BtnCopyLog" Content="复制"
                                             Style="{StaticResource PclButton}" FontSize="11"
                                             Padding="10,5" />
-                                    <Button x:Name="BtnSaveLog" Content="清空"
+                                    <Button x:Name="BtnSaveLog" Content="另存为…"
+                                            Style="{StaticResource PclButton}" FontSize="11"
+                                            Padding="10,5" Margin="8,0,0,0" />
+                                    <Button x:Name="BtnClearLog" Content="清空"
+                                            Style="{StaticResource PclButton}" FontSize="11"
+                                            Padding="10,5" Margin="8,0,0,0" />
+                                    <Button x:Name="BtnAutoScroll" Content="自动滚动：开"
                                             Style="{StaticResource PclButton}" FontSize="11"
                                             Padding="10,5" Margin="8,0,0,0" />
                                     <TextBlock x:Name="TxtLogHint" Text="" FontSize="11"
