@@ -183,6 +183,14 @@ Namespace Lodestone.UI
             AddHandler ComboVersionSort.SelectionChanged, Sub(s, e) RebuildYearGroups()
             AddHandler BtnSegLog.Click, Sub(s, e) ShowMoreTab("log")
             AddHandler BtnSegAccount.Click, Sub(s, e) ShowMoreTab("account")
+            ' Prototype overlays: command palette (Ctrl+K), log drawer, toast.
+            AddHandler BtnCommandPalette.Click, Sub(s, e) ToggleCommandPalette(True)
+            AddHandler BtnCloseLogDrawer.Click, Sub(s, e) ToggleLogDrawer(False)
+            AddHandler PanelOverlay.MouseLeftButtonDown, Sub(s, e) CloseOverlays()
+            AddHandler TxtCommandQuery.TextChanged, Sub(s, e) RenderCommands()
+            AddHandler TxtCommandQuery.PreviewKeyDown, AddressOf OnCommandKeyDown
+            AddHandler CommandList.MouseDoubleClick, Sub(s, e) RunSelectedCommand()
+            AddHandler PreviewKeyDown, AddressOf OnWindowPreviewKeyDown
             ' The drawers use a custom template without Expander's header
             ' ToggleButton, so the toggle is driven here instead.
             AddHandler ExpanderRelease.PreviewMouseLeftButtonUp, AddressOf OnDrawerHeaderClick
@@ -2492,6 +2500,161 @@ Namespace Lodestone.UI
             If MoreTabs IsNot Nothing Then MoreTabs.SelectedIndex = If(showLog, 0, 1)
         End Sub
 
+        ' ------------------------------------------------------------------
+        ' toast / command palette / log drawer
+        ' ------------------------------------------------------------------
+
+        Private _toastTimer As System.Windows.Threading.DispatcherTimer = Nothing
+
+        ''' <summary>
+        ''' Transient message at the bottom of the window. tone is "ok", "err",
+        ''' "warn" or "" (neutral); the prototype tints the background per tone.
+        ''' </summary>
+        Private Sub ShowToast(message As String, Optional tone As String = "")
+            If PanelToast Is Nothing Then Return
+            TxtToast.Text = If(message, "")
+            PanelToast.SetResourceReference(
+                Border.BackgroundProperty,
+                If(tone = "ok", "SuccessBrush",
+                   If(tone = "err", "DangerBrush",
+                      If(tone = "warn", "WarnBrush", "TextPrimaryBrush"))))
+            PanelToast.Visibility = Visibility.Visible
+
+            If _toastTimer Is Nothing Then
+                _toastTimer = New System.Windows.Threading.DispatcherTimer()
+                _toastTimer.Interval = TimeSpan.FromSeconds(2.2)
+                AddHandler _toastTimer.Tick, Sub(s2, e2)
+                                                 _toastTimer.Stop()
+                                                 If PanelToast IsNot Nothing Then
+                                                     PanelToast.Visibility = Visibility.Collapsed
+                                                 End If
+                                             End Sub
+            End If
+            _toastTimer.Stop()
+            _toastTimer.Start()
+        End Sub
+
+        ''' <summary>One row in the Ctrl+K palette.</summary>
+        Friend Class CommandItem
+            Public Property Title As String = ""
+            Public Property Detail As String = ""
+            Public Property Action As Action = Nothing
+        End Class
+
+        Private ReadOnly _commands As New List(Of CommandItem)()
+
+        Private Sub BuildCommands()
+            _commands.Clear()
+            _commands.Add(New CommandItem With {.Title = "启动游戏", .Detail = "启动当前实例", .Action = Sub() OnLaunchClick(Me, New RoutedEventArgs())})
+            _commands.Add(New CommandItem With {.Title = "结束游戏", .Detail = "结束当前实例", .Action = Sub() OnStopClick(Me, New RoutedEventArgs())})
+            _commands.Add(New CommandItem With {.Title = "前往 下载 / 加载器", .Detail = "页面", .Action = Sub() NavigateTo("download", "loader")})
+            _commands.Add(New CommandItem With {.Title = "前往 下载 / 原版", .Detail = "页面", .Action = Sub() NavigateTo("download", "vanilla")})
+            _commands.Add(New CommandItem With {.Title = "前往 下载 / 模组", .Detail = "页面", .Action = Sub() NavigateTo("download", "mod")})
+            _commands.Add(New CommandItem With {.Title = "前往 更多", .Detail = "页面", .Action = Sub() NavigateTo("more")})
+            _commands.Add(New CommandItem With {.Title = "前往 设置", .Detail = "页面", .Action = Sub() NavigateTo("settings")})
+            _commands.Add(New CommandItem With {.Title = "打开运行日志", .Detail = "工具", .Action = Sub() ToggleLogDrawer(True)})
+            _commands.Add(New CommandItem With {.Title = "刷新实例列表", .Detail = "工具", .Action = Sub() ScanInstances()})
+        End Sub
+
+        Private Sub NavigateTo(page As String, Optional section As String = "")
+            Select Case page
+                Case "download"
+                    ShowPage(PageDownload)
+                    HighlightRail(BtnNavDownload)
+                    SetTitlePage("下载")
+                    If section <> "" Then ShowDownloadSection(section)
+                Case "more"
+                    ShowPage(PageMore)
+                    HighlightRail(BtnNavMore)
+                    SetTitlePage("更多")
+                Case "settings"
+                    ShowPage(PageSettings)
+                    HighlightRail(BtnNavSettings)
+                    SetTitlePage("设置")
+                Case Else
+                    ShowPage(PageLaunch)
+                    HighlightRail(BtnNavLaunch)
+                    SetTitlePage("启动")
+            End Select
+        End Sub
+
+        Private Sub ToggleCommandPalette(show As Boolean)
+            If PanelCommandPalette Is Nothing Then Return
+            If show AndAlso _commands.Count = 0 Then BuildCommands()
+            PanelCommandPalette.Visibility = If(show, Visibility.Visible, Visibility.Collapsed)
+            PanelOverlay.Visibility = If(show, Visibility.Visible, Visibility.Collapsed)
+            If show Then
+                TxtCommandQuery.Text = ""
+                RenderCommands()
+                TxtCommandQuery.Focus()
+            End If
+        End Sub
+
+        Private Sub RenderCommands()
+            If CommandList Is Nothing Then Return
+            Dim needle = If(TxtCommandQuery.Text, "").Trim()
+            Dim shown = New List(Of CommandItem)()
+            For Each c In _commands
+                If needle.Length = 0 OrElse
+                   c.Title.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0 OrElse
+                   c.Detail.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0 Then
+                    shown.Add(c)
+                End If
+            Next
+            CommandList.ItemsSource = shown
+            If shown.Count > 0 Then CommandList.SelectedIndex = 0
+        End Sub
+
+        Private Sub OnCommandKeyDown(sender As Object, e As System.Windows.Input.KeyEventArgs)
+            If e.Key = System.Windows.Input.Key.Escape Then
+                CloseOverlays()
+                e.Handled = True
+            ElseIf e.Key = System.Windows.Input.Key.Enter Then
+                RunSelectedCommand()
+                e.Handled = True
+            ElseIf e.Key = System.Windows.Input.Key.Down AndAlso CommandList.Items.Count > 0 Then
+                CommandList.SelectedIndex = Math.Min(CommandList.SelectedIndex + 1, CommandList.Items.Count - 1)
+                e.Handled = True
+            ElseIf e.Key = System.Windows.Input.Key.Up AndAlso CommandList.Items.Count > 0 Then
+                CommandList.SelectedIndex = Math.Max(CommandList.SelectedIndex - 1, 0)
+                e.Handled = True
+            End If
+        End Sub
+
+        Private Sub RunSelectedCommand()
+            Dim item = TryCast(CommandList.SelectedItem, CommandItem)
+            If item Is Nothing OrElse item.Action Is Nothing Then Return
+            CloseOverlays()
+            item.Action.Invoke()
+        End Sub
+
+        Private Sub ToggleLogDrawer(show As Boolean)
+            If PanelLogDrawer Is Nothing Then Return
+            PanelLogDrawer.Visibility = If(show, Visibility.Visible, Visibility.Collapsed)
+            PanelOverlay.Visibility = If(show, Visibility.Visible, Visibility.Collapsed)
+            If show AndAlso DrawerLogBox IsNot Nothing AndAlso LogBox IsNot Nothing Then
+                DrawerLogBox.Text = LogBox.Text
+                DrawerLogBox.ScrollToEnd()
+            End If
+        End Sub
+
+        Private Sub CloseOverlays()
+            If PanelCommandPalette IsNot Nothing Then PanelCommandPalette.Visibility = Visibility.Collapsed
+            If PanelLogDrawer IsNot Nothing Then PanelLogDrawer.Visibility = Visibility.Collapsed
+            If PanelOverlay IsNot Nothing Then PanelOverlay.Visibility = Visibility.Collapsed
+        End Sub
+
+        ''' <summary>Ctrl+K opens the palette; Esc closes whatever overlay is open.</summary>
+        Private Sub OnWindowPreviewKeyDown(sender As Object, e As System.Windows.Input.KeyEventArgs)
+            If e.Key = System.Windows.Input.Key.K AndAlso
+               (System.Windows.Input.Keyboard.Modifiers And System.Windows.Input.ModifierKeys.Control) = System.Windows.Input.ModifierKeys.Control Then
+                ToggleCommandPalette(True)
+                e.Handled = True
+            ElseIf e.Key = System.Windows.Input.Key.Escape Then
+                CloseOverlays()
+            End If
+        End Sub
+
         ''' <summary>Collapse or expand one year section.</summary>
         Private Sub YearGroupHeader_Click(sender As Object, e As RoutedEventArgs)
             Dim btn = TryCast(sender, Button)
@@ -3616,6 +3779,7 @@ Namespace Lodestone.UI
             AppendLog("[" & action & "] " & hint.Replace(Environment.NewLine, " "))
             AppendLog("[" & action & "] 技术细节：" & ex.ToString())
             FinishWork(action & "：" & hint.Split(Environment.NewLine.ToCharArray())(0))
+            ShowToast(action & "失败：" & hint.Split(Environment.NewLine.ToCharArray())(0), "err")
         End Sub
 
         Private Sub AppendLog(line As String)
@@ -3628,6 +3792,13 @@ Namespace Lodestone.UI
                         If LaunchLogBox IsNot Nothing Then
                             LaunchLogBox.AppendText(line & Convert.ToChar(13) & Convert.ToChar(10))
                             LaunchLogBox.ScrollToEnd()
+                        End If
+                        ' And into the right-hand drawer when it is open.
+                        If DrawerLogBox IsNot Nothing AndAlso
+                           PanelLogDrawer IsNot Nothing AndAlso
+                           PanelLogDrawer.Visibility = Visibility.Visible Then
+                            DrawerLogBox.AppendText(line & Convert.ToChar(13) & Convert.ToChar(10))
+                            DrawerLogBox.ScrollToEnd()
                         End If
                     End Sub)
         End Sub

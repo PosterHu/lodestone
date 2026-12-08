@@ -1824,5 +1824,71 @@
                 </Grid>
             </Grid>
         </Grid>
+        <!-- ============ global overlays (toast / command palette / log drawer) ============ -->
+        <Grid Grid.RowSpan="3" x:Name="OverlayLayer" IsHitTestVisible="False">
+            <Border x:Name="PanelOverlay" Background="{DynamicResource OverlayBrush}"
+                    Visibility="Collapsed" />
+
+            <Border x:Name="PanelCommandPalette" Width="560" MaxHeight="420"
+                    HorizontalAlignment="Center" VerticalAlignment="Top" Margin="0,80,0,0"
+                    Background="{DynamicResource CardBackgroundBrush}"
+                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                    CornerRadius="12" Visibility="Collapsed">
+                <Border.Effect>
+                    <DropShadowEffect Color="#0F172A" BlurRadius="24" ShadowDepth="8" Opacity="0.18" />
+                </Border.Effect>
+                <StackPanel>
+                    <TextBox x:Name="TxtCommandQuery" Style="{StaticResource PclTextBox}"
+                             BorderThickness="0,0,0,1"
+                             FontSize="15" Padding="16,14" />
+                    <ScrollViewer MaxHeight="330" VerticalScrollBarVisibility="Auto">
+                        <ListBox x:Name="CommandList" Style="{StaticResource PclListBox}"
+                                 ItemContainerStyle="{StaticResource PclListItem}" Margin="8">
+                            <ListBox.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Background="Transparent" CornerRadius="7" Padding="10,8">
+                                        <Grid>
+                                            <TextBlock Text="{Binding Title}" FontSize="13"
+                                                       HorizontalAlignment="Left"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock Text="{Binding Detail}" FontSize="10"
+                                                       HorizontalAlignment="Right"
+                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                        </Grid>
+                                    </Border>
+                                </DataTemplate>
+                            </ListBox.ItemTemplate>
+                        </ListBox>
+                    </ScrollViewer>
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="PanelLogDrawer" Width="420" HorizontalAlignment="Right"
+                    Background="{DynamicResource CardBackgroundBrush}"
+                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1,0,0,0"
+                    Visibility="Collapsed">
+                <StackPanel>
+                    <Border Style="{StaticResource PclPanelHeader}" Padding="16,14">
+                        <Grid>
+                            <TextBlock Text="运行日志" FontSize="13" FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                       HorizontalAlignment="Left" VerticalAlignment="Center" />
+                            <Button x:Name="BtnCloseLogDrawer" Content="关闭"
+                                    Style="{StaticResource PclButton}" FontSize="11"
+                                    Padding="10,4" HorizontalAlignment="Right" />
+                        </Grid>
+                    </Border>
+                    <TextBox x:Name="DrawerLogBox" Style="{StaticResource PclLogBox}"
+                             Height="520" Margin="12" />
+                </StackPanel>
+            </Border>
+
+            <Border x:Name="PanelToast" HorizontalAlignment="Center" VerticalAlignment="Bottom"
+                    Margin="0,0,0,28" CornerRadius="8" Padding="18,11"
+                    Background="{DynamicResource TextPrimaryBrush}" Visibility="Collapsed">
+                <TextBlock x:Name="TxtToast" Text="" FontSize="13"
+                           Foreground="{DynamicResource WindowBackgroundBrush}" />
+            </Border>
+        </Grid>
     </Grid>
 </Window>
