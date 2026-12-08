@@ -1630,6 +1630,16 @@
                                         <TextBlock x:Name="TxtOfflineUuid" Text="" FontSize="11"
                                                    Margin="0,5,0,0" TextWrapping="Wrap"
                                                    Foreground="{DynamicResource TextMutedBrush}" />
+                                        <!-- .infobox: the prototype explains the UUID
+                                             consequence in a blue note, not just an error. -->
+                                        <Border Background="{DynamicResource InfoPaleBrush}"
+                                                BorderBrush="{DynamicResource InfoBorderBrush}"
+                                                BorderThickness="1" CornerRadius="7"
+                                                Padding="10,8" Margin="0,10,0,0">
+                                            <TextBlock FontSize="11" TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource InfoBrush}"
+                                                       Text="改名字会改变离线 UUID（由名字确定性生成）。存档按 UUID 存放，旧存档不会被自动认领。" />
+                                        </Border>
                                         <Button x:Name="BtnSaveOfflineName" Content="保存"
                                                 Style="{StaticResource PclPrimaryButton}"
                                                 HorizontalAlignment="Left" Margin="0,10,0,0" />
