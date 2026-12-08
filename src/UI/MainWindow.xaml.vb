@@ -45,7 +45,7 @@ Namespace Lodestone.UI
         ''' UI-only wrapper around a manifest version: adds an "installed" badge
         ''' to the download combo without changing the core VersionSummary type.
         ''' </summary>
-        Friend Class VersionChoice
+        Public Class VersionChoice
             Public Property Summary As Lodestone.Versioning.VersionSummary
             Public Property Id As String
             Public Property InstalledVisibility As Visibility
@@ -2435,6 +2435,17 @@ Namespace Lodestone.UI
             If section = "mod" Then
                 RefreshModTarget()
                 EnsurePopularModsLoaded()
+            ElseIf section = "vanilla" Then
+                ' The manifest load happens while the launcher page is showing, so
+                ' the year ItemsControl is measured at 0x0 and never generates item
+                ' containers. Assigning ItemsSource there is not enough: by the time
+                ' this section becomes visible the containers were never created,
+                ' which is why the sections looked expandable but always empty.
+                ' Rebuilding once the section is actually on screen fixes that.
+                If _allVersionChoices IsNot Nothing AndAlso _allVersionChoices.Count > 0 Then
+                    Dispatcher.BeginInvoke(New Action(AddressOf RebuildYearGroups),
+                                           System.Windows.Threading.DispatcherPriority.Loaded)
+                End If
             End If
         End Sub
 
@@ -2541,7 +2552,7 @@ Namespace Lodestone.UI
         End Sub
 
         ''' <summary>One row in the Ctrl+K palette.</summary>
-        Friend Class CommandItem
+        Public Class CommandItem
             Public Property Title As String = ""
             Public Property Detail As String = ""
             Public Property Action As Action = Nothing
@@ -2660,44 +2671,71 @@ Namespace Lodestone.UI
                 CloseOverlays()
             End If
         End Sub
-
         ''' <summary>Collapse or expand one year section.</summary>
         Private Sub YearGroupHeader_Click(sender As Object, e As RoutedEventArgs)
+            ' Legacy path. The template now uses a two-way bound Expander, which
+            ' toggles without a handler; this stays wired for the hidden compat
+            ' containers so an old click cannot throw.
             Dim btn = TryCast(sender, Button)
             Dim group = TryCast(btn.Tag, YearGroup)
             If group Is Nothing Then Return
             group.IsExpanded = Not group.IsExpanded
-            ' Remember the collapsed years so the rebuild does not undo the toggle.
             If group.IsExpanded Then
                 _collapsedYears.Remove(group.Year)
             Else
                 _collapsedYears.Add(group.Year)
             End If
-            RebuildYearGroups()
         End Sub
 
-        ''' <summary>One collapsible year section in the vanilla list.</summary>
-        Friend Class YearGroup
+        ''' <summary>
+        ''' One collapsible year section in the vanilla list.
+        '''
+        ''' Raises PropertyChanged for IsExpanded: the Expander two-way binds it,
+        ''' and ItemsVisibility is derived from it, so a toggle made in the view
+        ''' has to reach the data and pull the body's visibility along with it.
+        ''' Without the notification the section header flipped its chevron while
+        ''' the body stayed collapsed.
+        ''' </summary>
+        Public Class YearGroup
+            Implements System.ComponentModel.INotifyPropertyChanged
+
+            Public Event PropertyChanged As System.ComponentModel.PropertyChangedEventHandler _
+                Implements System.ComponentModel.INotifyPropertyChanged.PropertyChanged
+
+            Private _expanded As Boolean = False
+
             Public Property Year As String = ""
             ' Friend, not Public: VersionChoice is a private nested type, and a
             ' Public property here would expose it outside the class (BC30508).
-            Friend Property Items As List(Of VersionChoice)
-            Public Property IsExpanded As Boolean = False
+            Public Property Items As List(Of VersionChoice)
+
+            Public Property IsExpanded As Boolean
+                Get
+                    Return _expanded
+                End Get
+                Set(value As Boolean)
+                    If _expanded = value Then Return
+                    _expanded = value
+                    Raise(New System.ComponentModel.PropertyChangedEventArgs(NameOf(IsExpanded)))
+                    Raise(New System.ComponentModel.PropertyChangedEventArgs(NameOf(ItemsVisibility)))
+                End Set
+            End Property
+
             Public ReadOnly Property HeaderText As String
                 Get
                     Return If(Year, "") & " 年 · " & If(Items Is Nothing, 0, Items.Count) & " 个版本"
                 End Get
             End Property
+
             Public ReadOnly Property ItemsVisibility As Visibility
                 Get
-                    Return If(IsExpanded, Visibility.Visible, Visibility.Collapsed)
+                    Return If(_expanded, Visibility.Visible, Visibility.Collapsed)
                 End Get
             End Property
-            Public ReadOnly Property Chevron As String
-                Get
-                    Return If(IsExpanded, "▾", "▸")
-                End Get
-            End Property
+
+            Private Sub Raise(e As System.ComponentModel.PropertyChangedEventArgs)
+                RaiseEvent PropertyChanged(Me, e)
+            End Sub
         End Class
 
         ''' <summary>

@@ -94,75 +94,85 @@
 
 
 
-            <!-- One collapsible year section in the vanilla download list. The
-                 header is a Button so the whole row is clickable. -->
+            <!-- One collapsible year section in the vanilla download list.
+                 Uses the stock Expander with a restyled header rather than a
+                 hand-rolled ControlTemplate. The custom template never exposed a
+                 clickable header to UI Automation and refused to toggle, and a
+                 Button + Click handler inside a DataTemplate silently never fired
+                 either. The stock control owns expansion, keyboard access and
+                 automation peers, so there is nothing left to wire by hand. -->
             <DataTemplate x:Key="YearGroupTemplate">
-                <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
-                        CornerRadius="9" Margin="0,0,0,10" Background="{DynamicResource CardBackgroundBrush}">
-                    <StackPanel>
-                        <Button Style="{StaticResource PclButton}" BorderThickness="0"
-                                Padding="14,10" HorizontalContentAlignment="Stretch"
-                                Click="YearGroupHeader_Click" Tag="{Binding}">
-                            <Grid>
+                <Border Margin="0,0,0,10" CornerRadius="9" Background="{DynamicResource CardBackgroundBrush}"
+                        BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1">
+                    <Expander IsExpanded="{Binding IsExpanded, Mode=TwoWay}"
+                              Background="Transparent" BorderThickness="0"
+                              HorizontalContentAlignment="Stretch">
+                        <Expander.Header>
+                            <Grid Background="Transparent" Margin="0" Height="38">
                                 <TextBlock Text="{Binding HeaderText}" FontSize="12" FontWeight="Bold"
-                                           HorizontalAlignment="Left"
+                                           VerticalAlignment="Center" Margin="4,0,0,0"
                                            Foreground="{DynamicResource TextPrimaryBrush}" />
-                                <TextBlock Text="{Binding Chevron}" FontSize="11" HorizontalAlignment="Right"
-                                           Foreground="{DynamicResource TextMutedBrush}" />
                             </Grid>
-                        </Button>
-                        <ItemsControl ItemsSource="{Binding Items}" Margin="12,0,12,12"
-                                      Visibility="{Binding ItemsVisibility}">
-                            <ItemsControl.ItemsPanel>
-                                <ItemsPanelTemplate>
-                                    <WrapPanel Orientation="Horizontal" />
-                                </ItemsPanelTemplate>
-                            </ItemsControl.ItemsPanel>
-                            <ItemsControl.ItemTemplate>
-                                <DataTemplate>
-                                    <Border Style="{StaticResource PclVersionCard}">
-                                        <StackPanel>
-                                            <TextBlock Text="{Binding Id}" FontSize="13" FontWeight="Bold"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <Border HorizontalAlignment="Left" CornerRadius="3"
-                                                    Padding="5,0" Margin="0,4,0,0"
-                                                    Background="{DynamicResource BadgeVanillaBrush}">
-                                                <TextBlock Text="{Binding VersionType}" FontSize="9"
-                                                           FontWeight="Bold"
-                                                           Foreground="{DynamicResource BadgeVanillaTextBrush}" />
-                                            </Border>
-                                            <TextBlock Text="{Binding ReleaseDate}" FontSize="10"
-                                                       Margin="0,4,0,0"
-                                                       Foreground="{DynamicResource TextMutedBrush}" />
-                                            <TextBlock Text="已安装" FontSize="10"
-                                                       Foreground="{DynamicResource SuccessBrush}"
-                                                       Visibility="{Binding InstalledVisibility}" Margin="0,4,0,0" />
-                                            <!-- Installed versions show a green, disabled
-                                                 "已安装" chip instead of an 安装 button, matching
-                                                 the prototype's .vercard button.done. -->
-                                            <Button Content="安装" Tag="{Binding}" Margin="0,6,0,0"
-                                                    HorizontalAlignment="Left" FontSize="11"
-                                                    Padding="10,3"
-                                                    Click="VersionCardInstall_Click">
-                                                <Button.Style>
-                                                    <Style TargetType="Button" BasedOn="{StaticResource PclPrimaryButton}">
-                                                        <Style.Triggers>
-                                                            <DataTrigger Binding="{Binding IsInstalled}" Value="True">
-                                                                <Setter Property="Content" Value="已安装" />
-                                                                <Setter Property="IsEnabled" Value="False" />
-                                                                <Setter Property="Background" Value="{DynamicResource SuccessPaleBrush}" />
-                                                                <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
-                                                            </DataTrigger>
-                                                        </Style.Triggers>
-                                                    </Style>
-                                                </Button.Style>
-                                            </Button>
-                                        </StackPanel>
-                                    </Border>
-                                </DataTemplate>
-                            </ItemsControl.ItemTemplate>
-                        </ItemsControl>
-                    </StackPanel>
+                        </Expander.Header>
+                        <Expander.Content>
+                            <!-- No inner ScrollViewer: nesting one inside the page
+                                 ScrollViewer collapses the content to the header
+                                 height, so the cards never appeared even with
+                                 IsExpanded True. A plain ItemsControl measures
+                                 naturally against the Expander's width. -->
+                            <ItemsControl ItemsSource="{Binding Items}" Margin="12,0,12,12"
+                                          HorizontalAlignment="Stretch">
+                                <ItemsControl.ItemsPanel>
+                                    <ItemsPanelTemplate>
+                                        <WrapPanel Orientation="Horizontal" />
+                                    </ItemsPanelTemplate>
+                                </ItemsControl.ItemsPanel>
+                                <ItemsControl.ItemTemplate>
+                                    <DataTemplate>
+                                        <Border Style="{StaticResource PclVersionCard}">
+                                            <StackPanel>
+                                                <TextBlock Text="{Binding Id}" FontSize="13" FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <Border HorizontalAlignment="Left" CornerRadius="3"
+                                                        Padding="5,0" Margin="0,4,0,0"
+                                                        Background="{DynamicResource BadgeVanillaBrush}">
+                                                    <TextBlock Text="{Binding VersionType}" FontSize="9"
+                                                               FontWeight="Bold"
+                                                               Foreground="{DynamicResource BadgeVanillaTextBrush}" />
+                                                </Border>
+                                                <TextBlock Text="{Binding ReleaseDate}" FontSize="10"
+                                                           Margin="0,4,0,0"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                                <TextBlock Text="已安装" FontSize="10"
+                                                           Foreground="{DynamicResource SuccessBrush}"
+                                                           Visibility="{Binding InstalledVisibility}" Margin="0,4,0,0" />
+                                                <!-- Installed versions show a green, disabled
+                                                     "已安装" chip instead of an 安装 button, matching
+                                                     the prototype's .vercard button.done. -->
+                                                <Button Content="安装" Tag="{Binding}" Margin="0,6,0,0"
+                                                        HorizontalAlignment="Left" FontSize="11"
+                                                        Padding="10,3"
+                                                        Click="VersionCardInstall_Click">
+                                                    <Button.Style>
+                                                        <Style TargetType="Button" BasedOn="{StaticResource PclPrimaryButton}">
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding IsInstalled}" Value="True">
+                                                                    <Setter Property="Content" Value="已安装" />
+                                                                    <Setter Property="IsEnabled" Value="False" />
+                                                                    <Setter Property="Background" Value="{DynamicResource SuccessPaleBrush}" />
+                                                                    <Setter Property="Foreground" Value="{DynamicResource SuccessBrush}" />
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </Button.Style>
+                                                </Button>
+                                            </StackPanel>
+                                        </Border>
+                                    </DataTemplate>
+                                </ItemsControl.ItemTemplate>
+                            </ItemsControl>
+                        </Expander.Content>
+                    </Expander>
                 </Border>
             </DataTemplate>
         </ResourceDictionary>
@@ -1253,8 +1263,18 @@
                                                Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
                                                Margin="0,0,0,10" TextWrapping="Wrap" />
 
-                                    <!-- year groups, filled by code -->
-                                    <ItemsControl x:Name="YearGroups" ItemTemplate="{StaticResource YearGroupTemplate}" />
+                                    <!-- year groups, filled by code. The explicit
+                                         ItemsPanel is not cosmetic: a bare ItemsControl
+                                         measures its items at zero height inside a
+                                         StackPanel, so every year section rendered as
+                                         an empty card no matter what the data said. -->
+                                    <ItemsControl x:Name="YearGroups" ItemTemplate="{StaticResource YearGroupTemplate}">
+                                        <ItemsControl.ItemsPanel>
+                                            <ItemsPanelTemplate>
+                                                <StackPanel Orientation="Vertical" />
+                                            </ItemsPanelTemplate>
+                                        </ItemsControl.ItemsPanel>
+                                    </ItemsControl>
 
                                     <!-- compatibility containers: the code fills these -->
                                     <StackPanel Width="0" Height="0" Opacity="0" IsHitTestVisible="False">

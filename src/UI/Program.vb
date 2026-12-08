@@ -1,5 +1,6 @@
 Imports System
 Imports System.Reflection
+Imports System.Runtime.CompilerServices
 Imports System.Windows
 
 Namespace Lodestone.UI
@@ -32,6 +33,18 @@ Namespace Lodestone.UI
             AddHandler AppDomain.CurrentDomain.UnhandledException, AddressOf OnDomainUnhandled
             AddHandler System.Threading.Tasks.TaskScheduler.UnobservedTaskException, AddressOf OnUnobservedTask
 
+            ' Must stay a separate method call. Any Core type referenced from Main
+            ' itself makes the JIT resolve Lodestone.Core while compiling Main --
+            ' before the handler above can ever run -- so a copy of the exe with
+            ' no Core.dll beside it died at startup with "could not load
+            ' Lodestone.Core". Keeping the work in its own method means Main's body
+            ' needs no Core reference at all, so JIT defers that until after the
+            ' resolver is registered.
+            RunApp()
+        End Sub
+
+        <MethodImpl(MethodImplOptions.NoInlining)>
+        Private Sub RunApp()
             Dim app As New Application()
             app.ShutdownMode = ShutdownMode.OnMainWindowClose
             AddHandler app.DispatcherUnhandledException, AddressOf OnDispatcherUnhandled
@@ -114,12 +127,21 @@ Namespace Lodestone.UI
         ''' </summary>
         Private Function ResolveEmbeddedCore(sender As Object, args As ResolveEventArgs) As Assembly
             Dim requested As New AssemblyName(args.Name)
+            AppendFatal("[resolve] 请求: " & args.Name)
             If Not String.Equals(requested.Name, CoreAssemblyName, StringComparison.OrdinalIgnoreCase) Then
                 Return Nothing
             End If
 
-            Dim stream = Assembly.GetExecutingAssembly().GetManifestResourceStream("Lodestone.Core.dll")
-            If stream Is Nothing Then Return Nothing
+            Dim execAsm = Assembly.GetExecutingAssembly()
+            AppendFatal("[resolve] executing asm: " & execAsm.FullName & " loc=" &
+                        If(execAsm.Location, "<null>"))
+            AppendFatal("[resolve] 可用资源: " & String.Join(", ", execAsm.GetManifestResourceNames()))
+
+            Dim stream = execAsm.GetManifestResourceStream("Lodestone.Core.dll")
+            If stream Is Nothing Then
+                AppendFatal("[resolve] 资源 Lodestone.Core.dll 取不到")
+                Return Nothing
+            End If
 
             Try
                 Dim buffer(CInt(stream.Length) - 1) As Byte
@@ -130,7 +152,11 @@ Namespace Lodestone.UI
                     read += n
                 End While
                 Return Assembly.Load(buffer)
-            Catch
+            Catch ex As Exception
+                ' Swallowing this used to be silent: the launcher then failed with
+                ' "could not load Lodestone.Core" and no hint why. Record the real
+                ' reason so it is diagnosable from the crash log.
+                AppendFatal("[核心库加载失败] " & ex.ToString())
                 Return Nothing
             Finally
                 stream.Dispose()
