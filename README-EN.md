@@ -92,19 +92,23 @@ minimise and close; no system title bar).
 - **Launch page**: version cards with search, a large current-version card, a
   full-width launch button, loader badges, quick-entry cards, live log and the
   auto-download-Java switch.
-- **Loader install**: a PCL2-style linked panel — six whole-row entries (Forge /
-  NeoForge / Fabric / Quilt / OptiFine / LiteLoader) with live status
-  (fetching / can add / concrete version / no builds), a per-row version picker,
-  and one 开始下载 button that installs the selection.
-- **Download page**: side categories (vanilla / mod / modpack / loader). The
-  vanilla pane follows PCL2's drawer layout — a latest-version card (newest
-  release and newest snapshot, each installable in one click) above four
-  collapsible drawers (Release / Snapshot / Old / April Fools), with only
-  Releases expanded by default; installed versions are greyed with an
-  "installed" badge. The mod pane loads Modrinth's popular list **sorted by
-  downloads** as soon as it opens, with icons, authors and compact counts
-  (1.2M / 340K); typing in the search box switches to relevance ordering and
-  clearing it returns to the popular list.
+- **Loader install (folded into the vanilla page)**: pick a Minecraft version on
+  Download → Vanilla and the six loader rows (Forge / NeoForge / Fabric / Quilt /
+  OptiFine / LiteLoader) appear on the same page, each with live status
+  (can add / fetching / N builds / no builds / query failed). Clicking a whole
+  row opens its version picker; confirming shows the version inline and it can be
+  changed again. The single 开始下载 button installs vanilla first and then the
+  chosen loader, or just vanilla when no loader is selected — the loader's
+  Minecraft version follows the picked version automatically.
+- **Download page**: a sub-nav (vanilla / mod / modpack / loader) where "loader"
+  and "vanilla" are the same page. The vanilla pane is a year-grouped, searchable
+  and sortable version list; picking a version locks it in and reveals the loader
+  rows, and installed versions are marked green. The mod pane loads Modrinth's
+  popular list **sorted by downloads** as soon as it opens, with icons, authors
+  and compact counts (1.2M / 340K); typing switches to relevance ordering and
+  clearing returns to the popular list. With no loader-equipped instance the list
+  still loads for browsing, and only installing is gated — with a 去装加载器
+  shortcut to the download page.
 - **More page**: entry cards for modpack import, modpack export, mod search,
   About and manual crash-log analysis.
 - **Settings page**: Launch / Directories & Identity / About secondary
