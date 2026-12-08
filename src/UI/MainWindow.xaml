@@ -450,26 +450,28 @@
 
                                 <!-- two rows that jump to other pages (.setrow) -->
                                 <Button x:Name="BtnVersionSettings" Style="{StaticResource PclButton}"
-                                        Padding="18,11">
+                                        Padding="18,11" Height="40" HorizontalContentAlignment="Stretch">
                                     <Grid>
                                         <TextBlock Text="⚙  内存 / 窗口 / 加载器设置" FontSize="12"
-                                                   HorizontalAlignment="Left"
+                                                   HorizontalAlignment="Left" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource TextSecondaryBrush}" />
                                         <TextBlock Text="›" FontSize="14" HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center"
                                                    Foreground="{DynamicResource TextMutedBrush}" />
                                     </Grid>
                                 </Button>
                                 <Button x:Name="BtnAccountManage" Style="{StaticResource PclButton}"
-                                        Padding="18,11">
+                                        Padding="18,11" Height="40" HorizontalContentAlignment="Stretch">
                                     <Grid>
                                         <TextBlock Text="👤  账号管理" FontSize="12"
-                                                   HorizontalAlignment="Left"
+                                                   HorizontalAlignment="Left" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource TextSecondaryBrush}" />
                                         <TextBlock x:Name="TxtAccountSummary" Text="未登录"
                                                    FontSize="11" HorizontalAlignment="Right"
-                                                   VerticalAlignment="Center" Margin="0,0,16,0"
+                                                   VerticalAlignment="Center" Margin="0,0,20,0"
                                                    Foreground="{DynamicResource TextMutedBrush}" />
                                         <TextBlock Text="›" FontSize="14" HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center"
                                                    Foreground="{DynamicResource TextMutedBrush}" />
                                     </Grid>
                                 </Button>

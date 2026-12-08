@@ -14,22 +14,21 @@ public class Cap {
 }
 "@
 
-$outDir = Join-Path $PSScriptRoot "..\_shots\live"
+$outDir = "C:\Lodestone\_shots\live2"
 New-Item -ItemType Directory -Force -Path $outDir | Out-Null
 
-$proc = Get-Process Lodestone -ErrorAction Stop | Select-Object -First 1
+$proc = Get-Process Lodestone | Select-Object -First 1
 $h = $proc.MainWindowHandle
 
-# 居中放大
 [void][Cap]::ShowWindow($h, 9)
 $wa = [System.Windows.Forms.Screen]::PrimaryScreen.WorkingArea
-$w = [Math]::Min(1280, [int]($wa.Width * 0.82))
-$ht = [Math]::Min(820, [int]($wa.Height * 0.86))
+$w = [Math]::Min(1360, [int]($wa.Width * 0.86))
+$ht = [Math]::Min(860, [int]($wa.Height * 0.88))
 $x = $wa.X + [int](($wa.Width - $w) / 2)
 $y = $wa.Y + [int](($wa.Height - $ht) / 2)
 [void][Cap]::SetWindowPos($h, [IntPtr]::Zero, $x, $y, $w, $ht, 0x0044)
 [void][Cap]::SetForegroundWindow($h)
-Start-Sleep -Milliseconds 900
+Start-Sleep -Milliseconds 1000
 
 $root = [System.Windows.Automation.AutomationElement]::FromHandle($h)
 
@@ -51,24 +50,25 @@ function ClickById([string]$id) {
         [System.Windows.Automation.AutomationElement]::AutomationIdProperty, $id)
     $el = $root.FindFirst([System.Windows.Automation.TreeScope]::Descendants, $cond)
     if ($null -eq $el) { "  !! not found: $id"; return $false }
-    $pat = $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
-    $pat.Invoke()
-    Start-Sleep -Milliseconds 1200
+    try {
+        $pat = $el.GetCurrentPattern([System.Windows.Automation.InvokePattern]::Pattern)
+        $pat.Invoke()
+    } catch {
+        "  !! invoke failed: $id"
+        return $false
+    }
+    Start-Sleep -Milliseconds 1300
     return $true
 }
 
-"=== 启动页 ==="
-if (ClickById "BtnNavLaunch") { Grab "page-launch.png" }
-
-"=== 下载页 ==="
-if (ClickById "BtnNavDownload") { Grab "page-download.png" }
-
-"=== 更多页 ==="
-if (ClickById "BtnNavMore") { Grab "page-more.png" }
-
-"=== 设置页 ==="
-if (ClickById "BtnNavSettings") { Grab "page-settings.png" }
-
-"=== 回到启动页 ==="
+"=== launch ==="
+if (ClickById "BtnNavLaunch") { Grab "01-launch.png" }
+"=== download ==="
+if (ClickById "BtnNavDownload") { Grab "02-download.png" }
+"=== more ==="
+if (ClickById "BtnNavMore") { Grab "03-more.png" }
+"=== settings ==="
+if (ClickById "BtnNavSettings") { Grab "04-settings.png" }
+"=== back ==="
 [void](ClickById "BtnNavLaunch")
 "done"

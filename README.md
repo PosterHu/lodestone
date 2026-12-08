@@ -2,7 +2,7 @@
 
 一个用 VB.NET 编写的 Windows Minecraft 启动器，基于 .NET Framework 4.8。
 
-> **当前版本：0.9.0-beta.1（测试版）** —— 功能可用，但仍可能有 bug。
+> **当前版本：0.9.1-beta.2（测试版）** —— 功能可用，但仍可能有 bug。
 > 下载：[Releases](https://github.com/PosterHu/lodestone/releases/latest)
 
 Lodestone 可以解析版本清单、安装原版与带加载器的版本、管理 Mod 与整合包、启动游戏，
