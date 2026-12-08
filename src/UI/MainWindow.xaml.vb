@@ -45,7 +45,7 @@ Namespace Lodestone.UI
         ''' UI-only wrapper around a manifest version: adds an "installed" badge
         ''' to the download combo without changing the core VersionSummary type.
         ''' </summary>
-        Private Class VersionChoice
+        Friend Class VersionChoice
             Public Property Summary As Lodestone.Versioning.VersionSummary
             Public Property Id As String
             Public Property InstalledVisibility As Visibility
@@ -65,6 +65,10 @@ Namespace Lodestone.UI
         ' Newest release / snapshot from the manifest, shown in the 最新版本 card.
         Private _latestRelease As Lodestone.Versioning.VersionSummary = Nothing
         Private _latestSnapshot As Lodestone.Versioning.VersionSummary = Nothing
+        ' Every manifest version as a UI choice; the year-group view filters it.
+        Private _allVersionChoices As List(Of VersionChoice) = Nothing
+        ' Years the user has explicitly collapsed in the vanilla download list.
+        Private ReadOnly _collapsedYears As New HashSet(Of String)()
         Private _launcher As LaunchService = Nothing
         Private _busy As Boolean = False
         Private _cancelSource As CancellationTokenSource = Nothing
@@ -170,6 +174,13 @@ Namespace Lodestone.UI
             AddHandler TxtModQuery.TextChanged, AddressOf OnModQueryChanged
             AddHandler TxtModQuery.KeyDown, AddressOf OnModQueryKeyDown
             AddHandler DownloadTabs.SelectionChanged, AddressOf OnDownloadTabChanged
+            ' Sub-navigation on the download page (加载器 / 原版 / 模组 / 整合包).
+            AddHandler BtnSubLoader.Click, Sub(s, e) ShowDownloadSection("loader")
+            AddHandler BtnSubVanilla.Click, Sub(s, e) ShowDownloadSection("vanilla")
+            AddHandler BtnSubMod.Click, Sub(s, e) ShowDownloadSection("mod")
+            AddHandler BtnSubPack.Click, Sub(s, e) ShowDownloadSection("pack")
+            AddHandler TxtVersionSearch.TextChanged, Sub(s, e) RebuildYearGroups()
+            AddHandler ComboVersionSort.SelectionChanged, Sub(s, e) RebuildYearGroups()
             ' The drawers use a custom template without Expander's header
             ' ToggleButton, so the toggle is driven here instead.
             AddHandler ExpanderRelease.PreviewMouseLeftButtonUp, AddressOf OnDrawerHeaderClick
@@ -789,7 +800,9 @@ Namespace Lodestone.UI
 
                             _latestRelease = latestRelease
                             _latestSnapshot = latestSnapshot
+                            _allVersionChoices = comboItems
                             FillLatestCards()
+                            RebuildYearGroups()
 
                             TxtVanillaHint.Text = "共 " & all.Count & " 个版本。" &
                                 "点抽屉里的「安装」即可开始下载。"
@@ -2379,6 +2392,128 @@ Namespace Lodestone.UI
                 StartModListing(reset:=True)
             End If
         End Sub
+
+        ''' <summary>
+        ''' Switch the download page's sub-section. The prototype replaced the old
+        ''' tab strip with this row of text buttons, so the panels are shown/hidden
+        ''' here and DownloadTabs (kept for legacy handlers) is kept in step.
+        ''' </summary>
+        Private Sub ShowDownloadSection(section As String)
+            PanelDlLoader.Visibility = If(section = "loader", Visibility.Visible, Visibility.Collapsed)
+            PanelDlVanilla.Visibility = If(section = "vanilla", Visibility.Visible, Visibility.Collapsed)
+            PanelDlMod.Visibility = If(section = "mod", Visibility.Visible, Visibility.Collapsed)
+            PanelDlPack.Visibility = If(section = "pack", Visibility.Visible, Visibility.Collapsed)
+
+            BtnSubLoader.Tag = If(section = "loader", "on", Nothing)
+            BtnSubVanilla.Tag = If(section = "vanilla", "on", Nothing)
+            BtnSubMod.Tag = If(section = "mod", "on", Nothing)
+            BtnSubPack.Tag = If(section = "pack", "on", Nothing)
+
+            ' Keep the hidden tab control aligned so OnDownloadTabChanged still fires
+            ' its side effects (mod popular list, target labels).
+            Dim idx = If(section = "vanilla", 0, If(section = "mod", 1, If(section = "pack", 2, 3)))
+            If DownloadTabs IsNot Nothing AndAlso DownloadTabs.SelectedIndex <> idx Then
+                DownloadTabs.SelectedIndex = idx
+            End If
+
+            If section = "mod" Then
+                RefreshModTarget()
+                EnsurePopularModsLoaded()
+            End If
+        End Sub
+
+        ''' <summary>
+        ''' Rebuild the vanilla version list grouped by year, matching the
+        ''' prototype's yeargrp/yearhd collapsible sections. The search box filters
+        ''' by id and the sort combo flips the order.
+        ''' </summary>
+        Private Sub RebuildYearGroups()
+            If YearGroups Is Nothing OrElse _allVersionChoices Is Nothing Then Return
+
+            Dim needle = If(TxtVersionSearch.Text, "").Trim()
+            Dim newestFirst = (ComboVersionSort Is Nothing OrElse ComboVersionSort.SelectedIndex = 0)
+
+            Dim filtered = New List(Of VersionChoice)()
+            For Each c In _allVersionChoices
+                If needle.Length = 0 OrElse
+                   c.Id.IndexOf(needle, StringComparison.OrdinalIgnoreCase) >= 0 Then
+                    filtered.Add(c)
+                End If
+            Next
+
+            ' Bucket by the year prefix of ReleaseDate ("2024-08-08" -> "2024").
+            Dim years = New List(Of String)()
+            Dim byYear = New Dictionary(Of String, List(Of VersionChoice))()
+            For Each c In filtered
+                Dim y = If(String.IsNullOrEmpty(c.ReleaseDate) OrElse c.ReleaseDate.Length < 4,
+                           "未知", c.ReleaseDate.Substring(0, 4))
+                If Not byYear.ContainsKey(y) Then
+                    byYear(y) = New List(Of VersionChoice)()
+                    years.Add(y)
+                End If
+                byYear(y).Add(c)
+            Next
+            years.Sort()
+            If newestFirst Then years.Reverse()
+
+            Dim groups = New List(Of YearGroup)()
+            For Each y In years
+                ' Keep a section's collapsed state across a rebuild so toggling one
+                ' year does not silently re-expand everything.
+                Dim expanded = (groups.Count = 0)
+                If _collapsedYears.Contains(y) Then expanded = False
+                groups.Add(New YearGroup With {.Year = y, .Items = byYear(y), .IsExpanded = expanded})
+            Next
+            YearGroups.ItemsSource = groups
+
+            If TxtVanillaCount IsNot Nothing Then
+                TxtVanillaCount.Text = "共 " & filtered.Count & " 个版本"
+            End If
+            If TxtVanillaHint IsNot Nothing Then
+                TxtVanillaHint.Text = If(filtered.Count = 0,
+                    "没有匹配的版本，换个关键词试试。",
+                    "按年份折叠；点标题展开/收起，点卡片里的「安装」开始下载。")
+            End If
+        End Sub
+
+        ''' <summary>Collapse or expand one year section.</summary>
+        Private Sub YearGroupHeader_Click(sender As Object, e As RoutedEventArgs)
+            Dim btn = TryCast(sender, Button)
+            Dim group = TryCast(btn.Tag, YearGroup)
+            If group Is Nothing Then Return
+            group.IsExpanded = Not group.IsExpanded
+            ' Remember the collapsed years so the rebuild does not undo the toggle.
+            If group.IsExpanded Then
+                _collapsedYears.Remove(group.Year)
+            Else
+                _collapsedYears.Add(group.Year)
+            End If
+            RebuildYearGroups()
+        End Sub
+
+        ''' <summary>One collapsible year section in the vanilla list.</summary>
+        Friend Class YearGroup
+            Public Property Year As String = ""
+            ' Friend, not Public: VersionChoice is a private nested type, and a
+            ' Public property here would expose it outside the class (BC30508).
+            Friend Property Items As List(Of VersionChoice)
+            Public Property IsExpanded As Boolean = False
+            Public ReadOnly Property HeaderText As String
+                Get
+                    Return If(Year, "") & " 年 · " & If(Items Is Nothing, 0, Items.Count) & " 个版本"
+                End Get
+            End Property
+            Public ReadOnly Property ItemsVisibility As Visibility
+                Get
+                    Return If(IsExpanded, Visibility.Visible, Visibility.Collapsed)
+                End Get
+            End Property
+            Public ReadOnly Property Chevron As String
+                Get
+                    Return If(IsExpanded, "▾", "▸")
+                End Get
+            End Property
+        End Class
 
         ''' <summary>
         ''' Flip a download drawer open/closed. Expander's own header ToggleButton

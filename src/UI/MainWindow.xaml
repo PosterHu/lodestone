@@ -93,6 +93,63 @@
     </DataTemplate>
 
 
+
+            <!-- One collapsible year section in the vanilla download list. The
+                 header is a Button so the whole row is clickable. -->
+            <DataTemplate x:Key="YearGroupTemplate">
+                <Border BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                        CornerRadius="9" Margin="0,0,0,10" Background="{DynamicResource CardBackgroundBrush}">
+                    <StackPanel>
+                        <Button Style="{StaticResource PclButton}" BorderThickness="0"
+                                Padding="14,10" HorizontalContentAlignment="Stretch"
+                                Click="YearGroupHeader_Click" Tag="{Binding}">
+                            <Grid>
+                                <TextBlock Text="{Binding HeaderText}" FontSize="12" FontWeight="Bold"
+                                           HorizontalAlignment="Left"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="{Binding Chevron}" FontSize="11" HorizontalAlignment="Right"
+                                           Foreground="{DynamicResource TextMutedBrush}" />
+                            </Grid>
+                        </Button>
+                        <ItemsControl ItemsSource="{Binding Items}" Margin="12,0,12,12"
+                                      Visibility="{Binding ItemsVisibility}">
+                            <ItemsControl.ItemsPanel>
+                                <ItemsPanelTemplate>
+                                    <WrapPanel Orientation="Horizontal" />
+                                </ItemsPanelTemplate>
+                            </ItemsControl.ItemsPanel>
+                            <ItemsControl.ItemTemplate>
+                                <DataTemplate>
+                                    <Border Style="{StaticResource PclVersionCard}">
+                                        <StackPanel>
+                                            <TextBlock Text="{Binding Id}" FontSize="13" FontWeight="Bold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <Border HorizontalAlignment="Left" CornerRadius="3"
+                                                    Padding="5,0" Margin="0,4,0,0"
+                                                    Background="{DynamicResource BadgeVanillaBrush}">
+                                                <TextBlock Text="{Binding VersionType}" FontSize="9"
+                                                           FontWeight="Bold"
+                                                           Foreground="{DynamicResource BadgeVanillaTextBrush}" />
+                                            </Border>
+                                            <TextBlock Text="{Binding ReleaseDate}" FontSize="10"
+                                                       Margin="0,4,0,0"
+                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                            <TextBlock Text="已安装" FontSize="10"
+                                                       Foreground="{DynamicResource SuccessBrush}"
+                                                       Visibility="{Binding InstalledVisibility}" Margin="0,4,0,0" />
+                                            <Button Content="安装" Tag="{Binding}" Margin="0,6,0,0"
+                                                    HorizontalAlignment="Left"
+                                                    Style="{StaticResource PclPrimaryButton}"
+                                                    FontSize="11" Padding="10,3"
+                                                    Click="VersionCardInstall_Click" />
+                                        </StackPanel>
+                                    </Border>
+                                </DataTemplate>
+                            </ItemsControl.ItemTemplate>
+                        </ItemsControl>
+                    </StackPanel>
+                </Border>
+            </DataTemplate>
         </ResourceDictionary>
     </Window.Resources>
 
@@ -756,525 +813,232 @@
                 </Grid>
 
                 <Grid x:Name="PageDownload" Visibility="Collapsed">
-                    <Grid Background="{DynamicResource WindowBackgroundBrush}">
-                        <Grid.RowDefinitions>
-                            <!-- The tab area takes the remaining height and the log keeps a
-                                 fixed strip. The reverse (Auto tabs + star log) made the
-                                 TabControl, measured unconstrained in an Auto row, eat
-                                 the whole page and leave the log 1px tall with no
-                                 visible tab content. -->
-                            <RowDefinition Height="*" />
-                            <RowDefinition Height="120" />
-                        </Grid.RowDefinitions>
+                    <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
+                        <RowDefinition Height="*" />
+                    </Grid.RowDefinitions>
 
-                        <!-- download sub-tabs -->
-                        <TabControl Grid.Row="0" x:Name="DownloadTabs" Margin="12,10,12,0"
-                                    Style="{StaticResource PclSideTabControl}">
-                            <!-- 原版: installing a plain Mojang version. It lives here
-                                 rather than on the launch page, which is now only
-                                 the drawer and one launch button. -->
-                            <TabItem Header="原版" Style="{StaticResource PclSideTabItem}">
-                                <ScrollViewer Background="{DynamicResource WindowBackgroundBrush}"
-                                              VerticalScrollBarVisibility="Auto">
-                                <StackPanel Margin="14,14">
-                                    <!-- Latest-version cards, mirroring PCL2's 最新版本 block:
-                                         one line for the newest release, one for the
-                                         newest snapshot. -->
-                                    <TextBlock Text="最新版本" Foreground="{DynamicResource TextSecondaryBrush}"
-                                               FontSize="12" FontWeight="SemiBold" />
-                                    <Border Style="{StaticResource PclCard}" Padding="12,10" Margin="0,8,0,0">
+                    <!-- sub-navigation, matching .subnav -->
+                    <Border Grid.Row="0" Background="{DynamicResource NavBackgroundBrush}"
+                            BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,0,1">
+                        <StackPanel Orientation="Horizontal" Margin="24,0,24,0">
+                            <Button x:Name="BtnSubLoader" Content="加载器" Tag="on"
+                                    Style="{StaticResource PclSegButton}" Margin="0" />
+                            <Button x:Name="BtnSubVanilla" Content="原版"
+                                    Style="{StaticResource PclSegButton}" Margin="4,0,0,0" />
+                            <Button x:Name="BtnSubMod" Content="模组"
+                                    Style="{StaticResource PclSegButton}" Margin="4,0,0,0" />
+                            <Button x:Name="BtnSubPack" Content="整合包"
+                                    Style="{StaticResource PclSegButton}" Margin="4,0,0,0" />
+                        </StackPanel>
+                    </Border>
+
+                    <Grid Grid.Row="1">
+
+                        <!-- ===================== LOADER ===================== -->
+                        <Grid x:Name="PanelDlLoader">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="*" />
+                                <RowDefinition Height="Auto" />
+                            </Grid.RowDefinitions>
+                            <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+                                <StackPanel Margin="24,20,24,20">
+                                    <TextBlock Text="下载 / 加载器" FontSize="11"
+                                               Foreground="{DynamicResource TextMutedBrush}" />
+                                    <Grid Margin="0,2,0,16">
                                         <StackPanel>
-                                            <StackPanel x:Name="PanelLatestRelease" Orientation="Horizontal">
-                                                <Border Width="26" Height="26" CornerRadius="4"
-                                                        Background="{DynamicResource CardAltBackgroundBrush}"
-                                                        Margin="0,0,10,0" VerticalAlignment="Center" />
-                                                <StackPanel>
-                                                    <TextBlock x:Name="TxtLatestRelease" Text="—"
-                                                               Foreground="{DynamicResource TextPrimaryBrush}"
-                                                               FontSize="14" FontWeight="SemiBold" />
-                                                    <TextBlock x:Name="TxtLatestReleaseDate" Text=""
-                                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="10" />
-                                                </StackPanel>
-                                                <Button x:Name="BtnInstallLatestRelease" Content="安装"
-                                                        Style="{StaticResource PclPrimaryButton}"
-                                                        FontSize="11" Padding="10,4" Height="26"
-                                                        Margin="14,0,0,0" VerticalAlignment="Center" />
-                                            </StackPanel>
-                                            <Border Height="1" Background="{DynamicResource DividerBrush}" Margin="0,8" />
-                                            <StackPanel x:Name="PanelLatestSnapshot" Orientation="Horizontal">
-                                                <Border Width="26" Height="26" CornerRadius="4"
-                                                        Background="{DynamicResource CardAltBackgroundBrush}"
-                                                        Margin="0,0,10,0" VerticalAlignment="Center" />
-                                                <StackPanel>
-                                                    <TextBlock x:Name="TxtLatestSnapshot" Text="—"
-                                                               Foreground="{DynamicResource TextPrimaryBrush}"
-                                                               FontSize="14" FontWeight="SemiBold" />
-                                                    <TextBlock x:Name="TxtLatestSnapshotDate" Text=""
-                                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="10" />
-                                                </StackPanel>
-                                                <Button x:Name="BtnInstallLatestSnapshot" Content="安装"
-                                                        Style="{StaticResource PclButton}"
-                                                        FontSize="11" Padding="10,4" Height="26"
-                                                        Margin="14,0,0,0" VerticalAlignment="Center" />
-                                            </StackPanel>
+                                            <TextBlock Text="安装加载器" FontSize="20" FontWeight="Bold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock Text="加载器建立在已安装的原版之上"
+                                                       Style="{StaticResource PclSub}" Margin="0,2,0,0" />
                                         </StackPanel>
-                                    </Border>
-
-                                    <!-- Manual picker kept from the previous layout: the drawers
-                                         are for browsing, this is for jumping straight to an id. -->
-                                    <StackPanel Orientation="Horizontal" Margin="0,14,0,0">
-                                        <StackPanel>
-                                            <TextBlock Text="指定版本" Style="{StaticResource PclLabel}" />
-                                            <ComboBox x:Name="VersionCombo" Width="240"
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                                                    VerticalAlignment="Bottom">
+                                            <TextBlock Text="Minecraft" Style="{StaticResource PclSub}"
+                                                       VerticalAlignment="Center" Margin="0,0,8,0" />
+                                            <ComboBox x:Name="LoaderMcCombo" Width="120"
                                                       Style="{StaticResource PclComboBox}"
-                                                      ItemContainerStyle="{StaticResource PclComboBoxItem}">
-                                                <ComboBox.ItemTemplate>
-                                                    <DataTemplate>
-                                                        <Grid>
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="*" />
-                                                                <ColumnDefinition Width="Auto" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <TextBlock Text="{Binding Id}"
-                                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                                                            <Border Grid.Column="1" CornerRadius="3"
-                                                                    Padding="6,1" Margin="8,0,0,0"
-                                                                    Background="{DynamicResource AccentPaleBrush}"
-                                                                    Visibility="{Binding InstalledVisibility}">
-                                                                <TextBlock Text="已安装" FontSize="10"
-                                                                           Foreground="{DynamicResource AccentBrush}" />
-                                                            </Border>
-                                                        </Grid>
-                                                    </DataTemplate>
-                                                </ComboBox.ItemTemplate>
-                                            </ComboBox>
-                                        </StackPanel>
-                                        <Button x:Name="BtnInstall" Content="安装此版本"
-                                                Style="{StaticResource PclPrimaryButton}"
-                                                VerticalAlignment="Bottom"
-                                                Margin="10,0,0,0" Padding="14,9" FontSize="13" />
-                                    </StackPanel>
-
-                                    <!-- Collapsible drawers, one per version category.
-                                         Releases start open; the rest stay collapsed so
-                                         the page is not a wall of ids. -->
-                                    <Expander x:Name="ExpanderRelease" IsExpanded="True"
-                                              Margin="0,14,0,0" Style="{StaticResource PclDrawer}">
-                                        <Expander.Header>
-                                            <TextBlock x:Name="TxtDrawerRelease" Text="正式版"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                       FontSize="13" FontWeight="SemiBold" />
-                                        </Expander.Header>
-                                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto"
-                                                      Margin="0,8,0,0">
-                                            <ItemsControl x:Name="CardsRelease" ItemTemplate="{StaticResource VersionCardTemplate}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <WrapPanel Orientation="Horizontal" />
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                            </ItemsControl>
-                                        </ScrollViewer>
-                                    </Expander>
-
-                                    <Expander x:Name="ExpanderSnapshot" IsExpanded="False"
-                                              Margin="0,8,0,0" Style="{StaticResource PclDrawer}">
-                                        <Expander.Header>
-                                            <TextBlock x:Name="TxtDrawerSnapshot" Text="预览版"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                       FontSize="13" FontWeight="SemiBold" />
-                                        </Expander.Header>
-                                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto"
-                                                      Margin="0,8,0,0">
-                                            <ItemsControl x:Name="CardsSnapshot" ItemTemplate="{StaticResource VersionCardTemplate}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <WrapPanel Orientation="Horizontal" />
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                            </ItemsControl>
-                                        </ScrollViewer>
-                                    </Expander>
-
-                                    <Expander x:Name="ExpanderOld" IsExpanded="False"
-                                              Margin="0,8,0,0" Style="{StaticResource PclDrawer}">
-                                        <Expander.Header>
-                                            <TextBlock x:Name="TxtDrawerOld" Text="远古版"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                       FontSize="13" FontWeight="SemiBold" />
-                                        </Expander.Header>
-                                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto"
-                                                      Margin="0,8,0,0">
-                                            <ItemsControl x:Name="CardsOld" ItemTemplate="{StaticResource VersionCardTemplate}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <WrapPanel Orientation="Horizontal" />
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                            </ItemsControl>
-                                        </ScrollViewer>
-                                    </Expander>
-
-                                    <Expander x:Name="ExpanderApril" IsExpanded="False"
-                                              Margin="0,8,0,0" Style="{StaticResource PclDrawer}">
-                                        <Expander.Header>
-                                            <TextBlock x:Name="TxtDrawerApril" Text="愚人节版"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}"
-                                                       FontSize="13" FontWeight="SemiBold" />
-                                        </Expander.Header>
-                                        <ScrollViewer MaxHeight="240" VerticalScrollBarVisibility="Auto"
-                                                      Margin="0,8,0,0">
-                                            <ItemsControl x:Name="CardsApril" ItemTemplate="{StaticResource VersionCardTemplate}">
-                                                <ItemsControl.ItemsPanel>
-                                                    <ItemsPanelTemplate>
-                                                        <WrapPanel Orientation="Horizontal" />
-                                                    </ItemsPanelTemplate>
-                                                </ItemsControl.ItemsPanel>
-                                            </ItemsControl>
-                                        </ScrollViewer>
-                                    </Expander>
-
-                                    <TextBlock x:Name="TxtVanillaHint"
-                                               Text="正在加载版本列表…"
-                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
-                                               Margin="0,12,0,0" TextWrapping="Wrap" />
-                                </StackPanel>
-                                </ScrollViewer>
-                            </TabItem>
-
-                            <TabItem Header="模组" Style="{StaticResource PclSideTabItem}">
-                                <Grid Background="{DynamicResource WindowBackgroundBrush}">
-                                    <Grid.RowDefinitions>
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="Auto" />
-                                        <RowDefinition Height="*" />
-                                    </Grid.RowDefinitions>
-
-                                    <StackPanel Grid.Row="0" Orientation="Horizontal" Margin="14,14,14,0">
-                                        <TextBox x:Name="TxtModQuery" Style="{StaticResource PclTextBox}"
-                                                 Width="260" />
-                                        <Button x:Name="BtnModSearch" Content="搜索"
-                                                Style="{StaticResource PclButton}"
-                                                Padding="14,6" Margin="8,0,0,0" />
-                                        <Button x:Name="BtnModRetry" Content="重试"
-                                                Style="{StaticResource PclButton}"
-                                                Padding="14,6" Margin="8,0,0,0"
-                                                Visibility="Collapsed" />
-                                        <TextBlock x:Name="TxtModTarget" Text="" Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   FontSize="11" VerticalAlignment="Center"
-                                                   Margin="14,0,0,0" />
-                                    </StackPanel>
-
-                                    <TextBlock Grid.Row="1" x:Name="TxtModHint"
-                                               Text="留空即按下载量显示热门 Mod；输入关键词后按相关度搜索。"
-                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="14,8,14,0"
-                                               TextWrapping="Wrap" />
-
-                                    <Grid Grid.Row="2" Margin="0,10,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-
-                                        <ListBox x:Name="ModList" Grid.Column="0"
-                                                 Style="{StaticResource PclListBox}"
-                                                 ItemContainerStyle="{StaticResource PclListItem}"
-                                                 Margin="8,0,0,0"
-                                                 ScrollViewer.HorizontalScrollBarVisibility="Disabled">
-                                            <!-- PCL2-style card grid: each search hit is a card. -->
-                                            <ListBox.ItemsPanel>
-                                                <ItemsPanelTemplate>
-                                                    <WrapPanel Orientation="Horizontal" />
-                                                </ItemsPanelTemplate>
-                                            </ListBox.ItemsPanel>
-                                            <ListBox.ItemTemplate>
-                                                <DataTemplate>
-                                                    <Border Width="240" MinHeight="104"
-                                                            Background="{DynamicResource CardBackgroundBrush}"
-                                                            BorderBrush="{DynamicResource CardBorderBrush}"
-                                                            BorderThickness="1" CornerRadius="8"
-                                                            Padding="12,10" Margin="4">
-                                                        <Grid>
-                                                            <Grid.ColumnDefinitions>
-                                                                <ColumnDefinition Width="Auto" />
-                                                                <ColumnDefinition Width="*" />
-                                                            </Grid.ColumnDefinitions>
-                                                            <!-- Icon box: Modrinth icons are remote; a
-                                                                 failed fetch leaves the placeholder. -->
-                                                            <Border Width="40" Height="40" CornerRadius="6"
-                                                                    Background="{DynamicResource CardAltBackgroundBrush}"
-                                                                    VerticalAlignment="Top" Margin="0,0,10,0">
-                                                                <Image Source="{Binding IconUrl, TargetNullValue={x:Null}}"
-                                                                       Stretch="UniformToFill" />
-                                                            </Border>
-                                                            <StackPanel Grid.Column="1">
-                                                                <TextBlock Text="{Binding Title}"
-                                                                           Foreground="{DynamicResource TextPrimaryBrush}"
-                                                                           FontWeight="SemiBold" FontSize="13"
-                                                                           TextTrimming="CharacterEllipsis" />
-                                                                <TextBlock Text="{Binding Description}"
-                                                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                                                           FontSize="11" TextWrapping="Wrap"
-                                                                           MaxHeight="32" Margin="0,3,0,0" />
-                                                                <TextBlock Foreground="{DynamicResource TextMutedBrush}"
-                                                                           FontSize="10" Margin="0,5,0,0"
-                                                                           TextTrimming="CharacterEllipsis">
-                                                                    <Run Text="{Binding Author, Mode=OneWay}" />
-                                                                    <Run Text=" · 下载 " />
-                                                                    <Run Text="{Binding Downloads, Converter={StaticResource DownloadsText}, Mode=OneWay}" />
-                                                                </TextBlock>
-                                                            </StackPanel>
-                                                        </Grid>
-                                                    </Border>
-                                                </DataTemplate>
-                                            </ListBox.ItemTemplate>
-                                        </ListBox>
-
-                                        <StackPanel Grid.Column="1" Width="190" Margin="12,0,14,10">
-                                            <TextBlock Text="目标实例" Style="{StaticResource PclLabel}" />
-                                            <TextBlock x:Name="TxtModInstance" Text="（未选择）"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}" FontSize="12"
-                                                       TextWrapping="Wrap" Margin="0,0,0,12" />
-
-                                            <TextBlock Text="版本" Style="{StaticResource PclLabel}" />
-                                            <ComboBox x:Name="ModVersionCombo" Width="180"
-                                                      Style="{StaticResource PclComboBox}"
-                                                      ItemContainerStyle="{StaticResource PclComboBoxItem}"
-                                                      DisplayMemberPath="VersionNumber" Margin="0,0,0,12" />
-
-                                            <Button x:Name="BtnModInstall" Content="安装到实例"
-                                                    Style="{StaticResource PclPrimaryButton}"
-                                                    Padding="10,8" FontSize="13" />
-                                            <Button x:Name="BtnModMore" Content="加载更多"
-                                                    Style="{StaticResource PclButton}"
-                                                    Padding="10,6" FontSize="12" Margin="0,8,0,0" />
-                                            <TextBlock x:Name="TxtModStatus" Text="" Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       FontSize="11" Margin="0,10,0,0"
-                                                       TextWrapping="Wrap" />
+                                                      ItemContainerStyle="{StaticResource PclComboBoxItem}" />
                                         </StackPanel>
                                     </Grid>
-                                </Grid>
-                            </TabItem>
 
-                            <TabItem x:Name="TabPack" Header="整合包" Style="{StaticResource PclSideTabItem}">
-                                <StackPanel Background="{DynamicResource WindowBackgroundBrush}" Margin="14,14">
-                                    <TextBlock Text="支持 .mrpack / CurseForge 压缩包 / MultiMC 格式。"
-                                               Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12" />
-                                    <TextBlock Text="整合包会解压到当前游戏目录（mods / config 与其他版本共用），并新建一个可直接启动的版本条目。"
-                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,4,0,0"
-                                               TextWrapping="Wrap" />
-
-                                    <TextBox x:Name="TxtPackPath" Style="{StaticResource PclTextBox}"
-                                             Margin="0,14,0,0" IsReadOnly="True" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                        <Button x:Name="BtnPackBrowse" Content="选择文件…"
-                                                Style="{StaticResource PclButton}" Padding="14,7" />
-                                        <Button x:Name="BtnPackInstall" Content="安装整合包"
-                                                Style="{StaticResource PclPrimaryButton}"
-                                                Padding="16,9" FontSize="13" Margin="10,0,0,0" />
-                                    </StackPanel>
-
-                                    <TextBlock x:Name="TxtPackInfo" Text="" Foreground="{DynamicResource TextPrimaryBrush}"
-                                               FontSize="12" Margin="0,14,0,0" TextWrapping="Wrap" />
-                                    <TextBlock x:Name="TxtPackStatus" Text="" Foreground="{DynamicResource TextSecondaryBrush}"
-                                               FontSize="11" Margin="0,8,0,0" TextWrapping="Wrap" />
-
-                                    <Separator Background="{DynamicResource DividerBrush}" Margin="0,18,0,0" />
-
-                                    <TextBlock Text="导出当前实例为整合包" Foreground="{DynamicResource TextPrimaryBrush}"
-                                               FontSize="13" FontWeight="SemiBold" Margin="0,16,0,0" />
-                                    <TextBlock Text="生成 .mrpack：Modrinth 上能识别的 mod 只记录下载链接（几十 KB），其余的连同 config 一起打包。"
-                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="11" Margin="0,4,0,0"
-                                               TextWrapping="Wrap" />
-
-                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                        <TextBlock Text="包名" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
-                                                   VerticalAlignment="Center" Width="42" />
-                                        <TextBox x:Name="TxtExportName" Style="{StaticResource PclTextBox}"
-                                                 Width="230" />
-                                        <TextBlock Text="版本" Foreground="{DynamicResource TextSecondaryBrush}" FontSize="12"
-                                                   VerticalAlignment="Center" Width="42" Margin="12,0,0,0" />
-                                        <TextBox x:Name="TxtExportVersion" Style="{StaticResource PclTextBox}"
-                                                 Width="90" Text="1.0" />
-                                    </StackPanel>
-
-                                    <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                                        <CheckBox x:Name="ChkExportBundle" Foreground="{DynamicResource TextPrimaryBrush}"
-                                                  FontSize="12" VerticalAlignment="Center"
-                                                  Content="把 mod 也打进包里（离线可用，体积大）" />
-                                        <CheckBox x:Name="ChkExportSaves" Foreground="{DynamicResource TextPrimaryBrush}"
-                                                  FontSize="12" VerticalAlignment="Center"
-                                                  Margin="18,0,0,0" Content="包含存档" />
-                                    </StackPanel>
-
-                                    <StackPanel Orientation="Horizontal" Margin="0,12,0,0">
-                                        <Button x:Name="BtnExportPack" Content="导出整合包…"
-                                                Style="{StaticResource PclPrimaryButton}"
-                                                Padding="16,9" FontSize="13" />
-                                    </StackPanel>
-                                    <TextBlock x:Name="TxtExportStatus" Text="" Foreground="{DynamicResource TextSecondaryBrush}"
-                                               FontSize="11" Margin="0,10,0,0" TextWrapping="Wrap" />
-                                    <TextBlock x:Name="TxtExportSource" Text="" Foreground="{DynamicResource TextMutedBrush}"
-                                               FontSize="11" Margin="0,4,0,0" TextWrapping="Wrap" />
-                                </StackPanel>
-                            </TabItem>
-
-                            <TabItem Header="加载器" Style="{StaticResource PclSideTabItem}">
-                                <ScrollViewer Background="{DynamicResource WindowBackgroundBrush}"
-                                              VerticalScrollBarVisibility="Auto">
-                                <StackPanel Margin="14,14">
-                                    <!-- PCL2-style linked install panel: one row per
-                                         loader, live status text, and a single
-                                         开始下载 button that installs the selection. -->
-                                    <TextBlock Text="安装加载器" Foreground="{DynamicResource TextSecondaryBrush}"
-                                               FontSize="12" FontWeight="SemiBold" />
-                                    <TextBlock Text="加载器覆盖在原版之上。若该原版还没装，会先自动装好原版。"
-                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
-                                               Margin="0,4,0,14" TextWrapping="Wrap" />
-
-                                    <!-- version input row -->
-                                    <Border Style="{StaticResource PclCard}" Padding="12,10">
+                                    <!-- the loader rows -->
+                                    <Button x:Name="BtnLoaderRowForge" Style="{StaticResource PclLoaderRow}">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
                                                 <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
-                                            </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Minecraft" VerticalAlignment="Center"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       FontSize="12" Margin="0,0,12,0" />
-                                            <TextBox x:Name="TxtLoaderMc" Grid.Column="1"
-                                                     Style="{StaticResource PclTextBox}"
-                                                     FontSize="14" Padding="10,8" />
-                                        </Grid>
-                                    </Border>
-
-                                    <!-- loader rows: each button fills the row -->
-                                    <Button x:Name="BtnLoaderRowForge" Style="{StaticResource PclLoaderRow}"
-                                            Margin="0,12,0,8">
-                                        <Grid>
-                                            <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="110" />
-                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Forge" FontSize="13"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <TextBlock x:Name="TxtLoaderStateForge" Grid.Column="1" Text="可以添加"
-                                                       FontSize="12" VerticalAlignment="Center"
+                                            <Border Style="{StaticResource PclLoaderIcon}">
+                                                <TextBlock Text="F" FontSize="13" FontWeight="Bold"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Forge" FontSize="13" FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock x:Name="TxtLoaderStateForge" Text="可以安装" FontSize="11"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           Margin="0,2,0,0" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="3" Text="›" FontSize="14"
+                                                       VerticalAlignment="Center" Margin="10,0,0,0"
                                                        Foreground="{DynamicResource TextMutedBrush}" />
-                                            <TextBlock Grid.Column="2" Text="›" FontSize="16"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       VerticalAlignment="Center" />
                                         </Grid>
                                     </Button>
 
                                     <Button x:Name="BtnLoaderRowNeoForge" Style="{StaticResource PclLoaderRow}">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="NeoForge" FontSize="13"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <TextBlock x:Name="TxtLoaderStateNeoForge" Grid.Column="1" Text="可以添加"
-                                                       FontSize="12" VerticalAlignment="Center"
+                                            <Border Style="{StaticResource PclLoaderIcon}">
+                                                <TextBlock Text="N" FontSize="13" FontWeight="Bold"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="NeoForge" FontSize="13" FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock x:Name="TxtLoaderStateNeoForge" Text="可以安装" FontSize="11"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           Margin="0,2,0,0" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="3" Text="›" FontSize="14"
+                                                       VerticalAlignment="Center" Margin="10,0,0,0"
                                                        Foreground="{DynamicResource TextMutedBrush}" />
-                                            <TextBlock Grid.Column="2" Text="›" FontSize="16"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       VerticalAlignment="Center" />
                                         </Grid>
                                     </Button>
 
                                     <Button x:Name="BtnLoaderRowFabric" Style="{StaticResource PclLoaderRow}">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Fabric" FontSize="13"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <TextBlock x:Name="TxtLoaderStateFabric" Grid.Column="1" Text="可以添加"
-                                                       FontSize="12" VerticalAlignment="Center"
+                                            <Border Style="{StaticResource PclLoaderIcon}">
+                                                <TextBlock Text="Fa" FontSize="12" FontWeight="Bold"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Fabric" FontSize="13" FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock x:Name="TxtLoaderStateFabric" Text="可以安装" FontSize="11"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           Margin="0,2,0,0" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="3" Text="›" FontSize="14"
+                                                       VerticalAlignment="Center" Margin="10,0,0,0"
                                                        Foreground="{DynamicResource TextMutedBrush}" />
-                                            <TextBlock Grid.Column="2" Text="›" FontSize="16"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       VerticalAlignment="Center" />
                                         </Grid>
                                     </Button>
 
                                     <Button x:Name="BtnLoaderRowQuilt" Style="{StaticResource PclLoaderRow}">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="Quilt" FontSize="13"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <TextBlock x:Name="TxtLoaderStateQuilt" Grid.Column="1" Text="可以添加"
-                                                       FontSize="12" VerticalAlignment="Center"
+                                            <Border Style="{StaticResource PclLoaderIcon}">
+                                                <TextBlock Text="Q" FontSize="13" FontWeight="Bold"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="Quilt" FontSize="13" FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock x:Name="TxtLoaderStateQuilt" Text="可以安装" FontSize="11"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           Margin="0,2,0,0" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="3" Text="›" FontSize="14"
+                                                       VerticalAlignment="Center" Margin="10,0,0,0"
                                                        Foreground="{DynamicResource TextMutedBrush}" />
-                                            <TextBlock Grid.Column="2" Text="›" FontSize="16"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       VerticalAlignment="Center" />
                                         </Grid>
                                     </Button>
 
                                     <Button x:Name="BtnLoaderRowOptiFine" Style="{StaticResource PclLoaderRow}">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="OptiFine" FontSize="13"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <TextBlock x:Name="TxtLoaderStateOptiFine" Grid.Column="1" Text="可以添加"
-                                                       FontSize="12" VerticalAlignment="Center"
+                                            <Border Style="{StaticResource PclLoaderIcon}">
+                                                <TextBlock Text="O" FontSize="13" FontWeight="Bold"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="OptiFine" FontSize="13" FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock x:Name="TxtLoaderStateOptiFine" Text="可以安装" FontSize="11"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           Margin="0,2,0,0" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="3" Text="›" FontSize="14"
+                                                       VerticalAlignment="Center" Margin="10,0,0,0"
                                                        Foreground="{DynamicResource TextMutedBrush}" />
-                                            <TextBlock Grid.Column="2" Text="›" FontSize="16"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       VerticalAlignment="Center" />
                                         </Grid>
                                     </Button>
 
                                     <Button x:Name="BtnLoaderRowLiteLoader" Style="{StaticResource PclLoaderRow}">
                                         <Grid>
                                             <Grid.ColumnDefinitions>
-                                                <ColumnDefinition Width="110" />
+                                                <ColumnDefinition Width="Auto" />
                                                 <ColumnDefinition Width="*" />
                                                 <ColumnDefinition Width="Auto" />
+                                                <ColumnDefinition Width="Auto" />
                                             </Grid.ColumnDefinitions>
-                                            <TextBlock Text="LiteLoader" FontSize="13"
-                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <TextBlock x:Name="TxtLoaderStateLiteLoader" Grid.Column="1" Text="可以添加"
-                                                       FontSize="12" VerticalAlignment="Center"
+                                            <Border Style="{StaticResource PclLoaderIcon}">
+                                                <TextBlock Text="L" FontSize="13" FontWeight="Bold"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </Border>
+                                            <StackPanel Grid.Column="1" Margin="12,0,0,0" VerticalAlignment="Center">
+                                                <TextBlock Text="LiteLoader" FontSize="13" FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock x:Name="TxtLoaderStateLiteLoader" Text="可以安装" FontSize="11"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                                           Margin="0,2,0,0" />
+                                            </StackPanel>
+                                            <TextBlock Grid.Column="3" Text="›" FontSize="14"
+                                                       VerticalAlignment="Center" Margin="10,0,0,0"
                                                        Foreground="{DynamicResource TextMutedBrush}" />
-                                            <TextBlock Grid.Column="2" Text="›" FontSize="16"
-                                                       Foreground="{DynamicResource TextSecondaryBrush}"
-                                                       VerticalAlignment="Center" />
                                         </Grid>
                                     </Button>
 
-                                    <!-- expanded version picker for the clicked loader -->
+                                    <!-- expanded version picker (.cfg) -->
                                     <Border x:Name="PanelLoaderBuilds" Style="{StaticResource PclCard}"
-                                            Margin="0,4,0,0" Visibility="Collapsed">
+                                            Background="{DynamicResource CardAltBackgroundBrush}"
+                                            Margin="0,4,0,0" Padding="14,16" Visibility="Collapsed">
                                         <StackPanel>
                                             <TextBlock x:Name="TxtLoaderBuildTitle" Text="选择版本"
-                                                       Style="{StaticResource PclLabel}" />
-                                            <ComboBox x:Name="LoaderBuildCombo" Height="32"
-                                                      Style="{StaticResource PclComboBox}"
-                                                      ItemContainerStyle="{StaticResource PclComboBoxItem}"
-                                                      DisplayMemberPath="LoaderVersion" />
-                                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                                       FontSize="12" FontWeight="Bold"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                       Margin="0,0,0,10" />
+                                            <StackPanel Orientation="Horizontal">
+                                                <ComboBox x:Name="LoaderBuildCombo" Width="180" Height="32"
+                                                          Style="{StaticResource PclComboBox}"
+                                                          ItemContainerStyle="{StaticResource PclComboBoxItem}"
+                                                          DisplayMemberPath="LoaderVersion" />
                                                 <Button x:Name="BtnLoaderPick" Content="使用此版本"
                                                         Style="{StaticResource PclPrimaryButton}"
-                                                        FontSize="12" Padding="14,7" />
+                                                        Margin="10,0,0,0" />
                                                 <Button x:Name="BtnLoaderClear" Content="清除选择"
                                                         Style="{StaticResource PclButton}"
-                                                        FontSize="12" Padding="12,7" Margin="8,0,0,0" />
+                                                        Margin="8,0,0,0" />
                                             </StackPanel>
                                         </StackPanel>
                                     </Border>
@@ -1282,31 +1046,302 @@
                                     <TextBlock x:Name="TxtLoaderStatus" Text=""
                                                Foreground="{DynamicResource TextSecondaryBrush}"
                                                FontSize="11" Margin="0,12,0,0" TextWrapping="Wrap" />
+                                </StackPanel>
+                            </ScrollViewer>
 
+                            <!-- sticky action bar -->
+                            <Border Grid.Row="1" Background="{DynamicResource NavBackgroundBrush}"
+                                    BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0"
+                                    Padding="24,12">
+                                <Grid>
+                                    <TextBlock x:Name="TxtLoaderSelText" Text="当前选择：未选择"
+                                               FontSize="12" VerticalAlignment="Center"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" />
                                     <Button x:Name="BtnLoaderInstall" Content="开始下载"
                                             Style="{StaticResource PclPrimaryButton}"
-                                            HorizontalAlignment="Center" Width="200" Height="44"
-                                            FontSize="15" Margin="0,16,0,0" />
+                                            HorizontalAlignment="Right" Padding="20,9" FontSize="13"
+                                            IsEnabled="False" />
+                                </Grid>
+                            </Border>
+                        </Grid>
 
-                                    <!-- Kept so existing handlers and any outside
-                                         automation still find the old names. -->
-                                    <ComboBox x:Name="LoaderKindCombo" Width="0" Height="0" Opacity="0"
-                                              IsHitTestVisible="False" />
-                                    <Button x:Name="BtnLoaderQuery" Width="0" Height="0" Opacity="0"
-                                            IsHitTestVisible="False" Content="查询版本" />
+                        <!-- ===================== VANILLA ===================== -->
+                        <Grid x:Name="PanelDlVanilla" Visibility="Collapsed">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel Margin="24,20,24,20">
+                                    <TextBlock Text="下载 / 原版" FontSize="11"
+                                               Foreground="{DynamicResource TextMutedBrush}" />
+                                    <Grid Margin="0,2,0,16">
+                                        <StackPanel>
+                                            <StackPanel Orientation="Horizontal">
+                                                <TextBlock Text="原版" FontSize="20" FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock x:Name="TxtVanillaCount" Text=""
+                                                           Style="{StaticResource PclSub}"
+                                                           VerticalAlignment="Bottom" Margin="10,0,0,4" />
+                                            </StackPanel>
+                                            <TextBlock Text="按年份折叠，搜索快速定位"
+                                                       Style="{StaticResource PclSub}" Margin="0,2,0,0" />
+                                        </StackPanel>
+                                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                                                    VerticalAlignment="Bottom">
+                                            <TextBox x:Name="TxtVersionSearch" Width="180" Height="32"
+                                                     Style="{StaticResource PclTextBox}"
+                                                     Padding="9,7" FontSize="12" />
+                                            <ComboBox x:Name="ComboVersionSort" Width="110" Height="32"
+                                                      Margin="8,0,0,0"
+                                                      Style="{StaticResource PclComboBox}"
+                                                      ItemContainerStyle="{StaticResource PclComboBoxItem}"
+                                                      SelectedIndex="0">
+                                                <ComboBoxItem Content="最新优先" />
+                                                <ComboBoxItem Content="最早优先" />
+                                            </ComboBox>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <TextBlock x:Name="TxtVanillaHint" Text="正在加载版本列表…"
+                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
+                                               Margin="0,0,0,10" TextWrapping="Wrap" />
+
+                                    <!-- year groups, filled by code -->
+                                    <ItemsControl x:Name="YearGroups" ItemTemplate="{StaticResource YearGroupTemplate}" />
+
+                                    <!-- compatibility containers: the code fills these -->
+                                    <StackPanel Width="0" Height="0" Opacity="0" IsHitTestVisible="False">
+                                        <ComboBox x:Name="VersionCombo" />
+                                        <Button x:Name="BtnInstall" Content="安装" />
+                                        <Expander x:Name="ExpanderRelease" IsExpanded="True">
+                                            <ItemsControl x:Name="CardsRelease" />
+                                        </Expander>
+                                        <Expander x:Name="ExpanderSnapshot">
+                                            <ItemsControl x:Name="CardsSnapshot" />
+                                        </Expander>
+                                        <Expander x:Name="ExpanderOld">
+                                            <ItemsControl x:Name="CardsOld" />
+                                        </Expander>
+                                        <Expander x:Name="ExpanderApril">
+                                            <ItemsControl x:Name="CardsApril" />
+                                        </Expander>
+                                        <TextBlock x:Name="TxtDrawerRelease" Text="" />
+                                        <TextBlock x:Name="TxtDrawerSnapshot" Text="" />
+                                        <TextBlock x:Name="TxtDrawerOld" Text="" />
+                                        <TextBlock x:Name="TxtDrawerApril" Text="" />
+                                        <StackPanel x:Name="PanelLatestRelease" Orientation="Horizontal">
+                                            <TextBlock x:Name="TxtLatestRelease" Text="" />
+                                            <TextBlock x:Name="TxtLatestReleaseDate" Text="" />
+                                            <Button x:Name="BtnInstallLatestRelease" Content="安装" />
+                                        </StackPanel>
+                                        <StackPanel x:Name="PanelLatestSnapshot" Orientation="Horizontal">
+                                            <TextBlock x:Name="TxtLatestSnapshot" Text="" />
+                                            <TextBlock x:Name="TxtLatestSnapshotDate" Text="" />
+                                            <Button x:Name="BtnInstallLatestSnapshot" Content="安装" />
+                                        </StackPanel>
+                                    </StackPanel>
                                 </StackPanel>
-                                </ScrollViewer>
-                            </TabItem>
-                        </TabControl>
+                            </ScrollViewer>
+                        </Grid>
 
-                        <!-- the download tab's status line doubles as its log area -->
-                        <TextBox x:Name="DownloadLog" Grid.Row="1" Background="{DynamicResource LogBackgroundBrush}"
-                                 Foreground="{DynamicResource TextSecondaryBrush}" BorderThickness="0" IsReadOnly="True"
-                                 AcceptsReturn="True" FontFamily="Consolas" FontSize="11"
-                                 Padding="10" Margin="0,6,0,0"
-                                 VerticalScrollBarVisibility="Auto"
-                                 TextWrapping="Wrap" />
+                        <!-- ===================== MOD ===================== -->
+                        <Grid x:Name="PanelDlMod" Visibility="Collapsed">
+                            <Grid.RowDefinitions>
+                                <RowDefinition Height="Auto" />
+                                <RowDefinition Height="*" />
+                            </Grid.RowDefinitions>
+                            <StackPanel Grid.Row="0" Margin="24,20,24,0">
+                                <TextBlock Text="下载 / 模组" FontSize="11"
+                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                <TextBlock Text="模组" FontSize="20" FontWeight="Bold"
+                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                <TextBlock Text="留空即按下载量显示热门 Mod；输入关键词后按相关度搜索。"
+                                           Style="{StaticResource PclSub}" Margin="0,2,0,12" />
+                                <StackPanel Orientation="Horizontal">
+                                    <TextBox x:Name="TxtModQuery" Width="300" Height="34"
+                                             Style="{StaticResource PclTextBox}" FontSize="13" />
+                                    <Button x:Name="BtnModSearch" Content="搜索"
+                                            Style="{StaticResource PclButton}" Margin="8,0,0,0" />
+                                    <Button x:Name="BtnModRetry" Content="重试"
+                                            Style="{StaticResource PclButton}" Margin="8,0,0,0"
+                                            Visibility="Collapsed" />
+                                    <TextBlock x:Name="TxtModTarget" Text="" FontSize="11"
+                                               VerticalAlignment="Center" Margin="12,0,0,0"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </StackPanel>
+                                <TextBlock x:Name="TxtModHint" Text="" Style="{StaticResource PclHint}"
+                                           Margin="0,8,0,0" />
+                                <TextBlock x:Name="TxtModStatus" Text="" FontSize="11" Margin="0,6,0,10"
+                                           Foreground="{DynamicResource TextSecondaryBrush}"
+                                           TextWrapping="Wrap" />
+                            </StackPanel>
+
+                            <Grid Grid.Row="1" Margin="24,0,24,20">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*" />
+                                    <ColumnDefinition Width="200" />
+                                </Grid.ColumnDefinitions>
+                                <ListBox x:Name="ModList" Grid.Column="0"
+                                         Style="{StaticResource PclListBox}"
+                                         ItemContainerStyle="{StaticResource PclListItem}"
+                                         ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+                                    <ListBox.ItemsPanel>
+                                        <ItemsPanelTemplate>
+                                            <WrapPanel Orientation="Horizontal" />
+                                        </ItemsPanelTemplate>
+                                    </ListBox.ItemsPanel>
+                                    <ListBox.ItemTemplate>
+                                        <DataTemplate>
+                                            <Border Width="240" MinHeight="104"
+                                                    Background="{DynamicResource CardBackgroundBrush}"
+                                                    BorderBrush="{DynamicResource CardBorderBrush}"
+                                                    BorderThickness="1" CornerRadius="9"
+                                                    Padding="12" Margin="0,0,10,10">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="*" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <Border Width="38" Height="38" CornerRadius="8"
+                                                            Background="{DynamicResource AccentBrush}"
+                                                            VerticalAlignment="Top" Margin="0,0,10,0">
+                                                        <Image Source="{Binding IconUrl, TargetNullValue={x:Null}}"
+                                                               Stretch="UniformToFill" />
+                                                    </Border>
+                                                    <StackPanel Grid.Column="1">
+                                                        <TextBlock Text="{Binding Title}"
+                                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                   FontWeight="Bold" FontSize="13"
+                                                                   TextTrimming="CharacterEllipsis" />
+                                                        <TextBlock Text="{Binding Description}"
+                                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                   FontSize="11" TextWrapping="Wrap"
+                                                                   MaxHeight="32" Margin="0,4,0,0" />
+                                                        <TextBlock Foreground="{DynamicResource TextMutedBrush}"
+                                                                   FontSize="10" Margin="0,6,0,0"
+                                                                   TextTrimming="CharacterEllipsis">
+                                                            <Run Text="{Binding Author, Mode=OneWay}" />
+                                                            <Run Text=" · 下载 " />
+                                                            <Run Text="{Binding Downloads, Converter={StaticResource DownloadsText}, Mode=OneWay}" />
+                                                        </TextBlock>
+                                                    </StackPanel>
+                                                </Grid>
+                                            </Border>
+                                        </DataTemplate>
+                                    </ListBox.ItemTemplate>
+                                </ListBox>
+
+                                <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                                    <TextBlock Text="目标实例" Style="{StaticResource PclLabel}" />
+                                    <TextBlock x:Name="TxtModInstance" Text="（未选择）" FontSize="12"
+                                               Foreground="{DynamicResource TextPrimaryBrush}"
+                                               TextWrapping="Wrap" Margin="0,0,0,12" />
+                                    <TextBlock Text="版本" Style="{StaticResource PclLabel}" />
+                                    <ComboBox x:Name="ModVersionCombo" Height="32"
+                                              Style="{StaticResource PclComboBox}"
+                                              ItemContainerStyle="{StaticResource PclComboBoxItem}"
+                                              DisplayMemberPath="VersionNumber" Margin="0,0,0,12" />
+                                    <Button x:Name="BtnModInstall" Content="安装到实例"
+                                            Style="{StaticResource PclPrimaryButton}" />
+                                    <Button x:Name="BtnModMore" Content="加载更多"
+                                            Style="{StaticResource PclButton}" Margin="0,8,0,0" />
+                                </StackPanel>
+                            </Grid>
+                        </Grid>
+
+                        <!-- ===================== MODPACK ===================== -->
+                        <Grid x:Name="PanelDlPack" Visibility="Collapsed">
+                            <ScrollViewer VerticalScrollBarVisibility="Auto">
+                                <StackPanel Margin="24,20,24,20">
+                                    <TextBlock Text="下载 / 整合包" FontSize="11"
+                                               Foreground="{DynamicResource TextMutedBrush}" />
+                                    <TextBlock Text="整合包" FontSize="20" FontWeight="Bold"
+                                               Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    <TextBlock Text="支持 .mrpack / CurseForge 压缩包 / MultiMC 格式。"
+                                               Style="{StaticResource PclSub}" Margin="0,2,0,16" />
+
+                                    <Border Style="{StaticResource PclSetGroup}">
+                                        <StackPanel>
+                                            <Border Style="{StaticResource PclSetGroupHeader}">
+                                                <TextBlock Text="导入整合包" FontSize="12" FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            </Border>
+                                            <StackPanel Margin="14">
+                                                <TextBox x:Name="TxtPackPath" Style="{StaticResource PclTextBox}"
+                                                         IsReadOnly="True" />
+                                                <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                                    <Button x:Name="BtnPackBrowse" Content="选择文件…"
+                                                            Style="{StaticResource PclButton}" />
+                                                    <Button x:Name="BtnPackInstall" Content="安装整合包"
+                                                            Style="{StaticResource PclPrimaryButton}"
+                                                            Margin="8,0,0,0" />
+                                                </StackPanel>
+                                                <TextBlock x:Name="TxtPackInfo" Text="" FontSize="12"
+                                                           Margin="0,12,0,0" TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                                <TextBlock x:Name="TxtPackStatus" Text="" FontSize="11"
+                                                           Margin="0,6,0,0" TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+
+                                    <Border Style="{StaticResource PclSetGroup}">
+                                        <StackPanel>
+                                            <Border Style="{StaticResource PclSetGroupHeader}">
+                                                <TextBlock Text="导出当前实例为整合包" FontSize="12" FontWeight="Bold"
+                                                           Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            </Border>
+                                            <StackPanel Margin="14">
+                                                <Grid>
+                                                    <Grid.ColumnDefinitions>
+                                                        <ColumnDefinition Width="Auto" />
+                                                        <ColumnDefinition Width="Auto" />
+                                                    </Grid.ColumnDefinitions>
+                                                    <StackPanel>
+                                                        <TextBlock Text="包名" Style="{StaticResource PclLabel}" />
+                                                        <TextBox x:Name="TxtExportName" Width="220"
+                                                                 Style="{StaticResource PclTextBox}" />
+                                                    </StackPanel>
+                                                    <StackPanel Grid.Column="1" Margin="12,0,0,0">
+                                                        <TextBlock Text="版本" Style="{StaticResource PclLabel}" />
+                                                        <TextBox x:Name="TxtExportVersion" Width="90"
+                                                                 Style="{StaticResource PclTextBox}" />
+                                                    </StackPanel>
+                                                </Grid>
+                                                <CheckBox x:Name="ChkExportBundle" Content="把 mod 也打进包里（离线可用）"
+                                                          Style="{StaticResource PclCheckBox}" Margin="0,12,0,0" />
+                                                <CheckBox x:Name="ChkExportSaves" Content="包含存档"
+                                                          Style="{StaticResource PclCheckBox}" Margin="0,8,0,0" />
+                                                <Button x:Name="BtnExportPack" Content="导出整合包…"
+                                                        Style="{StaticResource PclPrimaryButton}"
+                                                        HorizontalAlignment="Left" Margin="0,12,0,0" />
+                                                <TextBlock x:Name="TxtExportStatus" Text="" FontSize="11"
+                                                           Margin="0,10,0,0" TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                <TextBlock x:Name="TxtExportSource" Text="" FontSize="11"
+                                                           Margin="0,4,0,0" TextWrapping="Wrap"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
+                                            </StackPanel>
+                                        </StackPanel>
+                                    </Border>
+                                </StackPanel>
+                            </ScrollViewer>
+                        </Grid>
                     </Grid>
+
+                    <!-- hidden compatibility controls used by older handlers -->
+                    <StackPanel Grid.Row="1" Width="0" Height="0" Opacity="0" IsHitTestVisible="False">
+                        <TabControl x:Name="DownloadTabs">
+                            <TabItem Header="原版" />
+                            <TabItem Header="模组" />
+                            <TabItem Header="整合包" />
+                            <TabItem Header="加载器" />
+                        </TabControl>
+                        <TabControl x:Name="TabPack" />
+                        <TextBox x:Name="TxtLoaderMc" />
+                        <ComboBox x:Name="LoaderKindCombo" />
+                        <Button x:Name="BtnLoaderQuery" Content="" />
+                        <TextBox x:Name="DownloadLog" />
+                    </StackPanel>
+                </Grid>
                 </Grid>
 
                 <Grid x:Name="PageMore" Visibility="Collapsed">
@@ -1853,6 +1888,5 @@
                 </Grid>
             </Grid>
         </Grid>
-    </Grid>
     </Grid>
 </Window>
