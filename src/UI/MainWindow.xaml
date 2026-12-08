@@ -98,366 +98,372 @@
 
     <Grid>
         <Grid.RowDefinitions>
-            <RowDefinition Height="36" />
+            <RowDefinition Height="40" />
+            <RowDefinition Height="48" />
             <RowDefinition Height="*" />
         </Grid.RowDefinitions>
 
-        <!-- ============ self-drawn title bar (PCL2 style) ============ -->
-        <Border Grid.Row="0" Background="{DynamicResource RailBackgroundBrush}"
-                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,0,1">
+        <!-- ============ self-drawn title bar (dark, prototype style) ============ -->
+        <Border Grid.Row="0" Background="{DynamicResource RailBackgroundBrush}">
             <Grid>
                 <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="14,0,0,0">
-                    <TextBlock Text="Lodestone" FontSize="13" FontWeight="SemiBold"
-                               Foreground="{DynamicResource TextPrimaryBrush}"
-                               VerticalAlignment="Center" />
-                    <TextBlock x:Name="TxtTitlePage" Text="启动" FontSize="12"
-                               Foreground="{DynamicResource TextSecondaryBrush}"
-                               VerticalAlignment="Center" Margin="12,0,0,0" />
+                    <!-- Three dots, purely decorative, matching .dots in the mockup. -->
+                    <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <Ellipse Width="10" Height="10" Fill="{DynamicResource TitleBarDotRedBrush}" />
+                        <Ellipse Width="10" Height="10" Fill="{DynamicResource TitleBarDotAmberBrush}" Margin="6,0,0,0" />
+                        <Ellipse Width="10" Height="10" Fill="{DynamicResource TitleBarDotGreenBrush}" Margin="6,0,0,0" />
+                    </StackPanel>
+                    <TextBlock Text="LODESTONE" FontSize="12" FontWeight="Bold"
+                               Foreground="{DynamicResource TitleBarForegroundBrush}"
+                               VerticalAlignment="Center">
+                        <TextBlock.RenderTransform>
+                            <TranslateTransform X="0" Y="0" />
+                        </TextBlock.RenderTransform>
+                    </TextBlock>
                 </StackPanel>
                 <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
-                            VerticalAlignment="Center" WindowChrome.IsHitTestVisibleInChrome="True">
-                    <Button x:Name="BtnTitleMin" Content="&#x2014;" Width="42" Height="36"
-                            FontSize="14" BorderThickness="0" Background="Transparent"
-                            Foreground="{DynamicResource TextSecondaryBrush}" Cursor="Hand"
-                            ToolTip="最小化" />
-                    <Button x:Name="BtnTitleClose" Content="&#x2715;" Width="46" Height="36"
-                            FontSize="14" BorderThickness="0" Background="Transparent"
-                            Foreground="{DynamicResource TextSecondaryBrush}" Cursor="Hand"
-                            ToolTip="关闭" />
+                            WindowChrome.IsHitTestVisibleInChrome="True">
+                    <Button x:Name="BtnTitleMin" Content="&#x2500;"
+                            Style="{StaticResource PclTitleBarButton}" ToolTip="最小化" />
+                    <Button x:Name="BtnTitleMax" Content="&#x25A2;"
+                            Style="{StaticResource PclTitleBarButton}" ToolTip="最大化" />
+                    <Button x:Name="BtnTitleClose" Content="&#x2715;"
+                            Style="{StaticResource PclTitleBarButton}" ToolTip="关闭" />
                 </StackPanel>
             </Grid>
         </Border>
 
-        <Grid Grid.Row="1">
+        <!-- ============ top navigation ============ -->
+        <Border Grid.Row="1" Background="{DynamicResource NavBackgroundBrush}"
+                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,0,1">
+            <Grid>
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Stretch" Margin="10,0,0,0">
+                    <Button x:Name="BtnNavLaunch" Content="启动" Tag="on"
+                            Style="{StaticResource PclTopNavButton}" />
+                    <Button x:Name="BtnNavDownload" Content="下载"
+                            Style="{StaticResource PclTopNavButton}" />
+                    <Button x:Name="BtnNavMore" Content="更多"
+                            Style="{StaticResource PclTopNavButton}" />
+                    <Button x:Name="BtnNavSettings" Content="设置"
+                            Style="{StaticResource PclTopNavButton}" />
+                </StackPanel>
+
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right"
+                            VerticalAlignment="Center" Margin="0,0,14,0">
+                    <!-- Status pill: dot turns green and pulses while a game runs. -->
+                    <Border x:Name="PanelStatusPill" Style="{StaticResource PclStatusPill}">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Ellipse x:Name="EllipseStatusDot" Width="7" Height="7"
+                                     Fill="{DynamicResource NeutralBrush}" VerticalAlignment="Center" />
+                            <TextBlock x:Name="TxtStatusPill" Text="未选择版本 · 空闲"
+                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                       FontSize="11" FontWeight="SemiBold"
+                                       Margin="8,0,0,0" VerticalAlignment="Center" />
+                        </StackPanel>
+                    </Border>
+                    <Button x:Name="BtnCommandPalette" Content="Ctrl+K 命令面板"
+                            Style="{StaticResource PclButton}" FontSize="10"
+                            Padding="8,3" Margin="10,0,0,0" Height="24" />
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="2">
         <Grid.ColumnDefinitions>
-            <ColumnDefinition Width="60" />
-            <ColumnDefinition Width="216" />
             <ColumnDefinition Width="*" />
         </Grid.ColumnDefinitions>
 
-        <!-- ============ rail: page switch ============ -->
-        <Border Grid.Column="0" Background="{DynamicResource RailBackgroundBrush}"
-                BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,1,0">
-            <StackPanel Margin="0,14,0,0">
-                <Button x:Name="BtnNavLaunch" Content="启动"
-                        Style="{StaticResource PclNavButton}" />
-                <Button x:Name="BtnNavDownload" Content="下载"
-                        Style="{StaticResource PclNavButton}" />
-                <Button x:Name="BtnNavMore" Content="更多"
-                        Style="{StaticResource PclNavButton}" />
-                <Button x:Name="BtnNavSettings" Content="设置"
-                        Style="{StaticResource PclNavButton}" />
-            </StackPanel>
-        </Border>
-
-        <!-- ============ left: instance list ============ -->
-        <Border Grid.Column="1" Background="{DynamicResource CardBackgroundBrush}" BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,1,0">
-            <Grid Margin="16,18,16,14">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="*" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-
-                <StackPanel Grid.Row="0">
-                    <TextBlock Text="LODESTONE" Foreground="{DynamicResource TextPrimaryBrush}" FontSize="17"
-                               FontWeight="SemiBold" />
-                    <TextBlock x:Name="TxtCount" Text="正在扫描…" Foreground="{DynamicResource TextSecondaryBrush}"
-                               FontSize="11" Margin="0,4,0,0" />
-                </StackPanel>
-
-                <StackPanel Grid.Row="1" Margin="0,16,0,8">
-                    <StackPanel Orientation="Horizontal">
-                        <Button x:Name="BtnRefresh" Content="刷新" Style="{StaticResource PclButton}"
-                                Padding="10,5" FontSize="12" />
-                        <Button x:Name="BtnOpenFolder" Content="打开目录" Style="{StaticResource PclButton}"
-                                Padding="10,5" FontSize="12" Margin="8,0,0,0" />
-                    </StackPanel>
-                    <!-- Creating an instance installs a real version; deleting one
-                         removes its folder and everything in it. Both are on their
-                         own row so neither is a stray neighbour of 刷新. -->
-                    <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
-                        <Button x:Name="BtnNewInstance" Content="新建实例"
-                                Style="{StaticResource PclButton}" Padding="8,5" FontSize="12" />
-                        <Button x:Name="BtnRenameInstance" Content="重命名"
-                                Style="{StaticResource PclButton}" Padding="8,5" FontSize="12"
-                                Margin="6,0,0,0" IsEnabled="False" />
-                        <Button x:Name="BtnDeleteInstance" Content="删除"
-                                Style="{StaticResource PclDangerButton}" Padding="8,5" FontSize="12"
-                                Margin="6,0,0,0" IsEnabled="False" />
-                    </StackPanel>
-                    <!-- Version search: filters the instance list by display name. -->
-                    <TextBox x:Name="TxtInstanceSearch" Style="{StaticResource PclTextBox}"
-                             Margin="0,8,0,0" Height="30" Padding="8,4" FontSize="12" />
-                </StackPanel>
-
-                <!-- Versions drawer: grouped by loader so a Fabric instance and a
-                     Forge one do not sit in one undifferentiated list. Each group
-                     collapses, which is what makes a long list usable. -->
-                <ListBox x:Name="InstanceList" Grid.Row="2"
-                         Style="{StaticResource PclListBox}"
-                         ItemContainerStyle="{StaticResource PclListItem}"
-                         DisplayMemberPath="DisplayName">
-                    <ListBox.GroupStyle>
-                        <GroupStyle>
-                            <GroupStyle.ContainerStyle>
-                                <Style TargetType="GroupItem">
-                                    <Setter Property="Template">
-                                        <Setter.Value>
-                                            <ControlTemplate TargetType="GroupItem">
-                                                <Expander IsExpanded="True" Foreground="{DynamicResource TextSecondaryBrush}"
-                                                          Margin="0,2,0,4">
-                                                    <Expander.Header>
-                                                        <StackPanel Orientation="Horizontal"
-                                                                    Margin="0,4,0,2">
-                                                            <TextBlock Text="{Binding Name}"
-                                                                       FontSize="11"
-                                                                       FontWeight="SemiBold"
-                                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
-                                                            <TextBlock
-                                                                Text="{Binding ItemCount, StringFormat=({0})}"
-                                                                FontSize="11" Foreground="{DynamicResource TextMutedBrush}"
-                                                                Margin="6,0,0,0" />
-                                                        </StackPanel>
-                                                    </Expander.Header>
-                                                    <ItemsPresenter />
-                                                </Expander>
-                                            </ControlTemplate>
-                                        </Setter.Value>
-                                    </Setter>
-                                </Style>
-                            </GroupStyle.ContainerStyle>
-                        </GroupStyle>
-                    </ListBox.GroupStyle>
-                    <!-- ItemContainerStyle is set on the ListBox itself; the group
-                         header uses the same selected-state colours through the
-                         shared theme brushes. -->
-                </ListBox>
-
-                <TextBlock x:Name="TxtEmpty" Grid.Row="2" Text="尚未安装任何版本。&#10;请在右侧“下载”页安装。"
-                           Foreground="{DynamicResource TextMutedBrush}" FontSize="12" TextWrapping="Wrap"
-                           VerticalAlignment="Top" Margin="4,8,0,0" Visibility="Collapsed" />
-            </Grid>
-        </Border>
-
-        <!-- ============ right: work area ============ -->
-        <Grid Grid.Column="2" Margin="18,14,18,12">
-            <Grid.RowDefinitions>
-                <RowDefinition Height="Auto" />
-                <RowDefinition Height="*" />
-                <RowDefinition Height="Auto" />
-            </Grid.RowDefinitions>
-
-            <!-- header -->
-            <StackPanel Grid.Row="0">
-                <TextBlock x:Name="TxtInstanceTitle" Text="未选择版本"
-                           Foreground="{DynamicResource TextPrimaryBrush}" FontSize="17" FontWeight="SemiBold"
-                           TextTrimming="CharacterEllipsis" />
-                <TextBlock x:Name="TxtInstanceSub" Text="" Foreground="{DynamicResource TextSecondaryBrush}"
-                           FontSize="11" Margin="0,3,0,0" TextTrimming="CharacterEllipsis" />
-            </StackPanel>
-
-            <!-- progress -->
-            <Grid Grid.Row="2" Margin="0,10,0,0">
-                <Grid.RowDefinitions>
-                    <RowDefinition Height="Auto" />
-                    <RowDefinition Height="Auto" />
-                </Grid.RowDefinitions>
-                <ProgressBar x:Name="LaunchProgress" Style="{StaticResource PclProgress}"
-                             Minimum="0" Maximum="100" Value="0" />
-                <TextBlock x:Name="TxtStatus" Grid.Row="1" Text="就绪" Foreground="{DynamicResource TextSecondaryBrush}"
-                           FontSize="11" Margin="0,6,0,0" TextWrapping="Wrap" />
-            </Grid>
-
+        <!-- ============ work area ============ -->
+        <Grid Grid.Row="0" Grid.Column="0">
             <!-- pages -->
-            <Grid Grid.Row="1" Margin="0,12,0,0" x:Name="PageHost">
-
+            <Grid x:Name="PageHost">
                 <!-- ===== launch page =====
                      The version drawer is the left column of the window itself,
                      so this page does NOT repeat it. What lives here is one
                      launch button on the left half and the two rectangles on
                      the right half: per-version settings and accounts. -->
-                <Grid x:Name="PageLaunch">
+                <Grid x:Name="PageLaunch" Margin="24,20,24,20">
                     <Grid.RowDefinitions>
+                        <RowDefinition Height="Auto" />
                         <RowDefinition Height="*" />
                         <RowDefinition Height="Auto" />
-                        <RowDefinition Height="Auto" />
                     </Grid.RowDefinitions>
-                    <Grid.ColumnDefinitions>
-                        <ColumnDefinition Width="*" />
-                        <ColumnDefinition Width="216" />
-                    </Grid.ColumnDefinitions>
 
-                    <!-- Launch column. PCL2 puts the identity of what is about to
-                         start at the top and one dominant button under it; the
-                         resolved launch parameters sit below so a wrong memory
-                         figure is visible without opening 版本设置. -->
-                    <Border Grid.Row="0" Grid.Column="0" Style="{StaticResource PclCard}"
-                            Padding="20,18" Margin="0,0,12,0">
-                        <Grid>
-                            <Grid.RowDefinitions>
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="Auto" />
-                                <RowDefinition Height="*" />
-                                <RowDefinition Height="Auto" />
-                            </Grid.RowDefinitions>
-
-                            <StackPanel Grid.Row="0">
-                                <TextBlock Text="当前版本" Style="{StaticResource PclLabel}" />
-                                <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                    <TextBlock x:Name="TxtLaunchVersion" Text="未选择"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"
-                                               FontSize="24" FontWeight="SemiBold"
-                                               TextTrimming="CharacterEllipsis" />
-                                    <Border x:Name="BadgeLoader" Background="{DynamicResource BadgeVanillaBrush}"
-                                            CornerRadius="4" Padding="8,3" Margin="10,4,0,0"
-                                            VerticalAlignment="Center">
-                                        <TextBlock x:Name="TxtLaunchLoader" Text="原版"
-                                                   Foreground="{DynamicResource BadgeVanillaTextBrush}"
-                                                   FontSize="11" FontWeight="SemiBold" />
-                                    </Border>
-                                </StackPanel>
-                                <TextBlock x:Name="TxtLaunchSub" Text=""
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                           FontSize="12" Margin="0,4,0,0"
-                                           TextTrimming="CharacterEllipsis" />
-                            </StackPanel>
-
-                            <Button x:Name="BtnLaunch" Grid.Row="1" Content="启动游戏"
-                                    Style="{StaticResource PclPrimaryButton}"
-                                    FontSize="18" Height="48" Margin="0,18,0,14" />
-
-                            <!-- Resolved values, not the stored ones: an instance
-                                 override shows here even though 设置 holds the global. -->
-                            <Border Grid.Row="2" Background="{DynamicResource CardAltBackgroundBrush}"
-                                    CornerRadius="8" Padding="12,10">
-                                <StackPanel>
-                                    <Grid>
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="最大内存" Style="{StaticResource PclLabel}" Margin="0" />
-                                        <TextBlock x:Name="TxtLaunchMemory" Grid.Column="1"
-                                                   Text="—" Foreground="{DynamicResource TextPrimaryBrush}"
-                                                   FontSize="12" HorizontalAlignment="Right" />
-                                    </Grid>
-                                    <Grid Margin="0,6,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="窗口尺寸" Style="{StaticResource PclLabel}" Margin="0" />
-                                        <TextBlock x:Name="TxtLaunchWindow" Grid.Column="1"
-                                                   Text="—" Foreground="{DynamicResource TextPrimaryBrush}"
-                                                   FontSize="12" HorizontalAlignment="Right" />
-                                    </Grid>
-                                    <Grid Margin="0,6,0,0">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="Auto" />
-                                            <ColumnDefinition Width="*" />
-                                        </Grid.ColumnDefinitions>
-                                        <TextBlock Text="加载器" Style="{StaticResource PclLabel}" Margin="0" />
-                                        <TextBlock x:Name="TxtLaunchKind" Grid.Column="1"
-                                                   Text="—" Foreground="{DynamicResource TextPrimaryBrush}"
-                                                   FontSize="12" HorizontalAlignment="Right" />
-                                    </Grid>
-                                </StackPanel>
-                            </Border>
-
-                            <!-- Hidden until a game is actually running: a permanent
-                                 dead button reads as "something is broken". The
-                                 row is Auto-sized so collapsing it reclaims the
-                                 space instead of leaving a gap. -->
-                            <StackPanel x:Name="PanelRunning" Grid.Row="4"
-                                        Orientation="Horizontal" Margin="0,10,0,0"
-                                        Visibility="Collapsed">
-                                <Button x:Name="BtnStop" Content="结束游戏"
-                                        Style="{StaticResource PclDangerButton}"
-                                        Height="32" FontSize="12" Padding="18,0" />
-                                <TextBlock x:Name="TxtRunTime" Text="已运行 00:00"
-                                           Foreground="{DynamicResource TextSecondaryBrush}"
-                                           FontSize="12" VerticalAlignment="Center"
-                                           Margin="12,0,0,0" />
-                            </StackPanel>
-                        </Grid>
-                    </Border>
-
-                    <!-- quick entry cards, stacked, right half -->
-                    <StackPanel Grid.Row="0" Grid.Column="1">
-                        <Border Style="{StaticResource PclCard}" Padding="0" Margin="0,0,0,10">
-                            <Button x:Name="BtnVersionSettings" Height="82"
-                                    Style="{StaticResource PclButton}" Padding="14,10"
-                                    BorderThickness="0" Background="Transparent"
-                                    HorizontalContentAlignment="Stretch">
-                                <StackPanel>
-                                    <TextBlock Text="版本设置"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"
-                                               FontSize="14" FontWeight="SemiBold"
-                                               HorizontalAlignment="Left" />
-                                    <TextBlock Text="模组管理 · 内存 · 窗口"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               FontSize="11" Margin="0,4,0,0"
-                                               HorizontalAlignment="Left" />
-                                </StackPanel>
-                            </Button>
-                        </Border>
-                        <Border Style="{StaticResource PclCard}" Padding="0">
-                            <Button x:Name="BtnAccountManage" Height="82"
-                                    Style="{StaticResource PclButton}" Padding="14,10"
-                                    BorderThickness="0" Background="Transparent"
-                                    HorizontalContentAlignment="Stretch">
-                                <StackPanel>
-                                    <TextBlock Text="账号管理"
-                                               Foreground="{DynamicResource TextPrimaryBrush}"
-                                               FontSize="14" FontWeight="SemiBold"
-                                               HorizontalAlignment="Left" />
-                                    <TextBlock x:Name="TxtAccountSummary" Text="未登录"
-                                               Foreground="{DynamicResource TextSecondaryBrush}"
-                                               FontSize="11" Margin="0,4,0,0"
-                                               HorizontalAlignment="Left"
-                                               TextTrimming="CharacterEllipsis" />
-                                </StackPanel>
-                            </Button>
-                        </Border>
-                        <!-- Secondary shortcuts: same handlers as the drawer buttons,
-                             so no new behaviour is introduced. -->
-                        <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
-                            <Button x:Name="BtnQuickOpenFolder" Content="打开目录"
-                                    Style="{StaticResource PclButton}" FontSize="12"
-                                    Padding="10,6" Height="34" />
-                            <Button x:Name="BtnQuickRefresh" Content="刷新"
-                                    Style="{StaticResource PclButton}" FontSize="12"
-                                    Padding="10,6" Height="34" Margin="8,0,0,0" />
+                    <!-- page head, matching .pagehead -->
+                    <Grid Grid.Row="0" Margin="0,0,0,14">
+                        <StackPanel>
+                            <TextBlock Text="首页 / 启动" FontSize="11"
+                                       Foreground="{DynamicResource TextMutedBrush}" Margin="0,0,0,2" />
+                            <TextBlock Text="启动游戏" FontSize="20" FontWeight="Bold"
+                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                            <TextBlock Text="选已安装版本 → 启动，运行状态实时可见"
+                                       Style="{StaticResource PclSub}" Margin="0,2,0,0" />
                         </StackPanel>
-                    </StackPanel>
+                    </Grid>
 
-                    <StackPanel Grid.Row="1" Grid.ColumnSpan="2" Orientation="Horizontal"
-                                Margin="0,10,0,0">
-                        <TextBlock x:Name="TxtJava" Text="自动选择 Java"
-                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                   FontSize="11" VerticalAlignment="Center" TextWrapping="Wrap" />
-                        <!-- The auto-download switch moved to 设置 → 启动设置; the
-                             launch path reads it from LauncherConfig.AutoDownloadJava. -->
-                    </StackPanel>
+                    <!-- three columns: 220 / * / 200 -->
+                    <Grid Grid.Row="1">
+                        <Grid.ColumnDefinitions>
+                            <ColumnDefinition Width="220" />
+                            <ColumnDefinition Width="*" />
+                            <ColumnDefinition Width="200" />
+                        </Grid.ColumnDefinitions>
 
-                    <!-- Collapsible live log under the launch card. AppendLog writes
-                         to both this box and the full log on the 更多 page. -->
-                    <Expander Grid.Row="2" Grid.ColumnSpan="2" IsExpanded="False"
-                              Margin="0,8,0,0" Foreground="{DynamicResource TextSecondaryBrush}">
+                        <!-- ===== left: installed versions ===== -->
+                        <Border Grid.Column="0" Style="{StaticResource PclCard}" Padding="0"
+                                VerticalAlignment="Top">
+                            <StackPanel>
+                                <Border Style="{StaticResource PclPanelHeader}">
+                                    <Grid>
+                                        <TextBlock Text="已安装版本" FontSize="12" FontWeight="Bold"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <TextBlock x:Name="TxtCount" Text="正在扫描…" FontSize="12"
+                                                   FontWeight="Bold" HorizontalAlignment="Right"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    </Grid>
+                                </Border>
+                                <StackPanel Margin="12">
+                                    <TextBox x:Name="TxtInstanceSearch" Style="{StaticResource PclTextBox}"
+                                             Height="30" Margin="0,0,0,8" />
+                                    <ListBox x:Name="InstanceList" Style="{StaticResource PclListBox}"
+                                             ItemContainerStyle="{StaticResource PclListItem}"
+                                             MaxHeight="330">
+                                        <ListBox.ItemTemplate>
+                                            <DataTemplate>
+                                                <Border x:Name="InstCard"
+                                                        Background="{DynamicResource CardBackgroundBrush}"
+                                                        BorderBrush="{DynamicResource CardBorderBrush}"
+                                                        BorderThickness="1" CornerRadius="8"
+                                                        Padding="10,8" Margin="0,0,0,7">
+                                                    <Grid>
+                                                        <StackPanel>
+                                                            <TextBlock Text="{Binding DisplayName}"
+                                                                       FontSize="13" FontWeight="Bold"
+                                                                       Foreground="{DynamicResource TextPrimaryBrush}"
+                                                                       TextTrimming="CharacterEllipsis" />
+                                                            <TextBlock Text="{Binding Subtitle}"
+                                                                       FontSize="10"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                                       Margin="0,2,0,0" />
+                                                        </StackPanel>
+                                                        <Border x:Name="InstTag"
+                                                                HorizontalAlignment="Right" VerticalAlignment="Top"
+                                                                Background="{DynamicResource CardAltBackgroundBrush}"
+                                                                CornerRadius="3" Padding="4,0">
+                                                            <TextBlock Text="{Binding LoaderShort}" FontSize="9"
+                                                                       FontWeight="Bold"
+                                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                                        </Border>
+                                                    </Grid>
+                                                </Border>
+                                                <DataTemplate.Triggers>
+                                                    <DataTrigger Binding="{Binding IsSelected, RelativeSource={RelativeSource AncestorType=ListBoxItem}}" Value="True">
+                                                        <Setter TargetName="InstCard" Property="BorderBrush" Value="{DynamicResource AccentBrush}" />
+                                                        <Setter TargetName="InstCard" Property="Background" Value="{DynamicResource AccentPaleBrush}" />
+                                                    </DataTrigger>
+                                                </DataTemplate.Triggers>
+                                            </DataTemplate>
+                                        </ListBox.ItemTemplate>
+                                        <ListBox.GroupStyle>
+                                            <GroupStyle>
+                                                <GroupStyle.ContainerStyle>
+                                                    <Style TargetType="GroupItem">
+                                                        <Setter Property="Template">
+                                                            <Setter.Value>
+                                                                <ControlTemplate TargetType="GroupItem">
+                                                                    <Expander IsExpanded="True" Margin="0,0,0,4">
+                                                                        <Expander.Header>
+                                                                            <TextBlock Text="{Binding Name}" FontSize="10"
+                                                                                       FontWeight="Bold" Margin="0,2,0,4"
+                                                                                       Foreground="{DynamicResource TextMutedBrush}" />
+                                                                        </Expander.Header>
+                                                                        <ItemsPresenter />
+                                                                    </Expander>
+                                                                </ControlTemplate>
+                                                            </Setter.Value>
+                                                        </Setter>
+                                                    </Style>
+                                                </GroupStyle.ContainerStyle>
+                                            </GroupStyle>
+                                        </ListBox.GroupStyle>
+                                    </ListBox>
+
+                                    <TextBlock x:Name="TxtEmpty" Text="尚未安装任何版本。请在「下载」页安装。"
+                                               Foreground="{DynamicResource TextMutedBrush}" FontSize="11"
+                                               TextWrapping="Wrap" Margin="0,6,0,0" Visibility="Collapsed" />
+
+                                    <StackPanel Margin="0,8,0,0">
+                                        <Button x:Name="BtnNewInstance" Content="+ 新建实例"
+                                                Style="{StaticResource PclGhostButton}" />
+                                        <StackPanel Orientation="Horizontal" Margin="0,6,0,0">
+                                            <Button x:Name="BtnRenameInstance" Content="重命名"
+                                                    Style="{StaticResource PclButton}" FontSize="11"
+                                                    Padding="8,5" IsEnabled="False" />
+                                            <Button x:Name="BtnDeleteInstance" Content="删除"
+                                                    Style="{StaticResource PclButton}" FontSize="11"
+                                                    Padding="8,5" Margin="6,0,0,0" IsEnabled="False" />
+                                        </StackPanel>
+                                    </StackPanel>
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- ===== centre: hero + resources ===== -->
+                        <Border Grid.Column="1" Style="{StaticResource PclCard}" Padding="0"
+                                Margin="14,0,14,0" VerticalAlignment="Top">
+                            <StackPanel>
+                                <StackPanel Margin="18,18,18,14">
+                                    <TextBlock Text="当前版本" FontSize="11"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
+                                        <TextBlock x:Name="TxtLaunchVersion" Text="未选择"
+                                                   FontSize="24" FontWeight="Bold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   TextTrimming="CharacterEllipsis" />
+                                        <Border x:Name="BadgeLoader" Background="{DynamicResource BadgeVanillaBrush}"
+                                                CornerRadius="4" Padding="7,2" Margin="9,6,0,0"
+                                                VerticalAlignment="Center">
+                                            <TextBlock x:Name="TxtLaunchLoader" Text="原版"
+                                                       Foreground="{DynamicResource BadgeVanillaTextBrush}"
+                                                       FontSize="10" FontWeight="Bold" />
+                                        </Border>
+                                    </StackPanel>
+                                    <TextBlock x:Name="TxtLaunchSub" Text=""
+                                               FontSize="12" Margin="0,2,0,14"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               TextTrimming="CharacterEllipsis" />
+
+                                    <Button x:Name="BtnLaunch" Content="▶  启动游戏"
+                                            Style="{StaticResource PclLaunchButton}" />
+
+                                    <StackPanel x:Name="PanelRunning" Orientation="Horizontal"
+                                                Margin="0,8,0,0" Visibility="Collapsed">
+                                        <Button x:Name="BtnStop" Content="■  结束游戏"
+                                                Style="{StaticResource PclDangerButton}"
+                                                Padding="14,9" FontSize="12" />
+                                        <TextBlock x:Name="TxtRunTime" Text="已运行 00:00"
+                                                   FontSize="12" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   Margin="12,0,0,0" />
+                                    </StackPanel>
+                                </StackPanel>
+
+                                <!-- resource panel: memory bars + sparkline + fps -->
+                                <Border Margin="18,0,18,16" Background="{DynamicResource CardAltBackgroundBrush}"
+                                        BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
+                                        CornerRadius="9" Padding="14,12">
+                                    <StackPanel>
+                                        <Grid>
+                                            <TextBlock Text="内存占用" FontSize="11"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock x:Name="TxtMemNow" Text="— / —"
+                                                       FontSize="11" FontWeight="Bold" HorizontalAlignment="Right"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </Grid>
+                                        <Border Height="38" Background="Transparent" Margin="0,6,0,0"
+                                                ClipToBounds="True">
+                                            <Polyline x:Name="SparkLine" Points="0,34 200,34"
+                                                      Stroke="{DynamicResource AccentBrush}" StrokeThickness="2"
+                                                      Stretch="Fill" />
+                                        </Border>
+                                        <Grid Margin="0,6,0,0">
+                                            <TextBlock Text="帧率" FontSize="11"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <TextBlock x:Name="TxtFpsNow" Text="— FPS"
+                                                       FontSize="11" FontWeight="Bold" HorizontalAlignment="Right"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                        </Grid>
+                                    </StackPanel>
+                                </Border>
+
+                                <!-- two rows that jump to other pages (.setrow) -->
+                                <Button x:Name="BtnVersionSettings" Style="{StaticResource PclButton}"
+                                        Padding="18,11">
+                                    <Grid>
+                                        <TextBlock Text="⚙  内存 / 窗口 / 加载器设置" FontSize="12"
+                                                   HorizontalAlignment="Left"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <TextBlock Text="›" FontSize="14" HorizontalAlignment="Right"
+                                                   Foreground="{DynamicResource TextMutedBrush}" />
+                                    </Grid>
+                                </Button>
+                                <Button x:Name="BtnAccountManage" Style="{StaticResource PclButton}"
+                                        Padding="18,11">
+                                    <Grid>
+                                        <TextBlock Text="👤  账号管理" FontSize="12"
+                                                   HorizontalAlignment="Left"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <TextBlock x:Name="TxtAccountSummary" Text="未登录"
+                                                   FontSize="11" HorizontalAlignment="Right"
+                                                   VerticalAlignment="Center" Margin="0,0,16,0"
+                                                   Foreground="{DynamicResource TextMutedBrush}" />
+                                        <TextBlock Text="›" FontSize="14" HorizontalAlignment="Right"
+                                                   Foreground="{DynamicResource TextMutedBrush}" />
+                                    </Grid>
+                                </Button>
+
+                                <!-- java row -->
+                                <Border BorderBrush="{DynamicResource CardBorderBrush}"
+                                        BorderThickness="0,1,0,0" Padding="18,11">
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBlock x:Name="TxtJava" Text="自动选择 Java"
+                                                   FontSize="11" VerticalAlignment="Center"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" />
+                                        <TextBlock x:Name="TxtJavaSel" Text="Java 21"
+                                                   FontSize="11" FontWeight="Bold" VerticalAlignment="Center"
+                                                   Margin="8,0,0,0"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}" />
+                                    </StackPanel>
+                                </Border>
+                            </StackPanel>
+                        </Border>
+
+                        <!-- ===== right: quick entries ===== -->
+                        <Border Grid.Column="2" Style="{StaticResource PclCard}" Padding="0"
+                                VerticalAlignment="Top">
+                            <StackPanel>
+                                <Border Style="{StaticResource PclPanelHeader}">
+                                    <TextBlock Text="快捷入口" FontSize="12" FontWeight="Bold"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" />
+                                </Border>
+                                <StackPanel Margin="12">
+                                    <Button x:Name="BtnQuickOpenFolder" Content="📁  打开目录"
+                                            Style="{StaticResource PclButton}" Margin="0,0,0,6" />
+                                    <Button x:Name="BtnQuickRefresh" Content="↻  刷新实例"
+                                            Style="{StaticResource PclButton}" Margin="0,0,0,6" />
+                                    <Button x:Name="BtnRefresh" Content="↻  刷新"
+                                            Style="{StaticResource PclButton}" Visibility="Collapsed" />
+                                    <Button x:Name="BtnOpenFolder" Content="📁  打开目录"
+                                            Style="{StaticResource PclButton}" Visibility="Collapsed" />
+                                    <TextBlock Text="快捷键：Ctrl+K 命令面板 · Esc 关闭浮层"
+                                               Style="{StaticResource PclHint}" />
+                                </StackPanel>
+                            </StackPanel>
+                        </Border>
+                    </Grid>
+
+                    <!-- Hidden compatibility controls: the code-behind still updates
+                         these names, and the prototype moved their visible
+                         equivalents into the page head / resource panel. Keeping
+                         them zero-sized avoids touching the functional layer. -->
+                    <StackPanel Grid.Row="2" Width="0" Height="0" Opacity="0" IsHitTestVisible="False">
+                        <TextBlock x:Name="TxtInstanceTitle" Text="" />
+                        <TextBlock x:Name="TxtInstanceSub" Text="" />
+                        <TextBlock x:Name="TxtLaunchMemory" Text="" />
+                        <TextBlock x:Name="TxtLaunchWindow" Text="" />
+                        <TextBlock x:Name="TxtLaunchKind" Text="" />
+                        <TextBlock x:Name="TxtStatus" Text="" />
+                        <TextBlock x:Name="TxtTitlePage" Text="" />
+                        <ProgressBar x:Name="LaunchProgress" Minimum="0" Maximum="100" Value="0" />
+                    </StackPanel>
+                    <!-- collapsible log under the card -->
+                    <Expander x:Name="ExpanderLaunchLog" Grid.Row="2" IsExpanded="False" Margin="0,12,0,0">
                         <Expander.Header>
-                            <TextBlock Text="运行日志" FontSize="12"
+                            <TextBlock Text="运行日志" FontSize="11"
                                        Foreground="{DynamicResource TextSecondaryBrush}" />
                         </Expander.Header>
-                        <TextBox x:Name="LaunchLogBox" Height="120"
-                                 Background="{DynamicResource LogBackgroundBrush}"
-                                 Foreground="{DynamicResource LogTextBrush}"
-                                 BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
-                                 IsReadOnly="True" AcceptsReturn="True" FontFamily="Consolas"
-                                 FontSize="11" Padding="10" Margin="0,6,0,0"
-                                 VerticalScrollBarVisibility="Auto" TextWrapping="NoWrap" />
+                        <TextBox x:Name="LaunchLogBox" Height="120" Margin="0,8,0,0"
+                                 Style="{StaticResource PclLogBox}" />
                     </Expander>
                 </Grid>
 
@@ -1847,6 +1853,6 @@
                 </Grid>
             </Grid>
         </Grid>
-        </Grid>
+    </Grid>
     </Grid>
 </Window>

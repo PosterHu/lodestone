@@ -122,6 +122,7 @@ Namespace Lodestone.UI
             AddHandler Loaded, AddressOf OnWindowLoaded
             AddHandler Closing, AddressOf OnWindowClosing
             AddHandler BtnTitleMin.Click, AddressOf OnTitleMinClick
+            AddHandler BtnTitleMax.Click, AddressOf OnTitleMaxClick
             AddHandler BtnTitleClose.Click, AddressOf OnTitleCloseClick
             AddHandler TxtInstanceSearch.TextChanged, AddressOf OnInstanceSearchChanged
             AddHandler BtnUseSuggestedRoot.Click, AddressOf OnUseSuggestedRootClick
@@ -1348,35 +1349,31 @@ Namespace Lodestone.UI
             WindowState = WindowState.Minimized
         End Sub
 
+        Private Sub OnTitleMaxClick(sender As Object, e As RoutedEventArgs)
+            WindowState = If(WindowState = WindowState.Maximized, WindowState.Normal, WindowState.Maximized)
+        End Sub
+
         Private Sub OnTitleCloseClick(sender As Object, e As RoutedEventArgs)
             Close()
         End Sub
 
-        ''' <summary>Update the page name shown next to the title in the chrome.</summary>
+        ''' <summary>
+        ''' Update the page name shown next to the title in the chrome. The
+        ''' prototype has no separate page label in the title bar, so this only
+        ''' keeps the hidden compatibility control in sync.
+        ''' </summary>
         Private Sub SetTitlePage(name As String)
-            TxtTitlePage.Text = name
+            If TxtTitlePage IsNot Nothing Then TxtTitlePage.Text = name
         End Sub
 
-        ''' Mark the active rail entry. Done in code rather than an IsChecked-style
-        ''' trigger because these are plain buttons: a ToggleButton would need
-        ''' mutual exclusion to avoid two entries looking active at once.
+        ''' <summary>
+        ''' Mark the active top-nav entry. The style reads Tag="on" to paint the
+        ''' teal underline, so this is a single flag rather than two brush writes.
         ''' </summary>
         Private Sub HighlightRail(active As Button)
-            ' Colour roles come from the active theme dictionary, never literals.
-            Dim activeBg = TryCast(FindResource("AccentPaleBrush"), System.Windows.Media.Brush)
-            Dim activeFg = TryCast(FindResource("TextPrimaryBrush"), System.Windows.Media.Brush)
-            Dim idleFg = TryCast(FindResource("TextSecondaryBrush"), System.Windows.Media.Brush)
-
             For Each b In {BtnNavLaunch, BtnNavDownload, BtnNavMore, BtnNavSettings}
-                ' 'on' is a VB keyword (On Error), so it cannot be a local name.
                 Dim isActive As Boolean = Object.ReferenceEquals(b, active)
-                If isActive Then
-                    b.Background = activeBg
-                    b.Foreground = activeFg
-                Else
-                    b.Background = System.Windows.Media.Brushes.Transparent
-                    b.Foreground = idleFg
-                End If
+                b.Tag = If(isActive, "on", Nothing)
             Next
         End Sub
 
@@ -3240,13 +3237,18 @@ Namespace Lodestone.UI
         ''' </summary>
         Private Sub ShowRunningPanel(show As Boolean)
             If PanelRunning Is Nothing Then Return
+            _gameRunning = show
             PanelRunning.Visibility = If(show, Visibility.Visible, Visibility.Collapsed)
+            UpdateStatusPill()
             If show Then
                 StartRunTimer()
             Else
                 StopRunTimer()
             End If
         End Sub
+
+        ' True between a successful launch and the game exit. Drives the status pill.
+        Private _gameRunning As Boolean = False
 
         ''' <summary>When the running game was started, for the elapsed-time label.</summary>
         Private _runStartedAt As DateTime = DateTime.MinValue
@@ -3333,6 +3335,24 @@ Namespace Lodestone.UI
 
         Private Sub SetStatus(text As String)
             TxtStatus.Text = If(text, "")
+            UpdateStatusPill()
+        End Sub
+
+        ''' <summary>
+        ''' Keep the top-bar status pill in sync: the dot is green while something is
+        ''' running, neutral otherwise, and the text names the instance plus state.
+        ''' </summary>
+        Private Sub UpdateStatusPill()
+            If TxtStatusPill Is Nothing Then Return
+            Dim inst = CurrentInstance()
+            Dim name = If(inst IsNot Nothing, inst.DisplayName, "未选择版本")
+            Dim state = If(_gameRunning, "运行中", "空闲")
+            TxtStatusPill.Text = name & " · " & state
+            If EllipseStatusDot IsNot Nothing Then
+                EllipseStatusDot.SetResourceReference(
+                    System.Windows.Shapes.Shape.FillProperty,
+                    If(_gameRunning, "SuccessBrush", "NeutralBrush"))
+            End If
         End Sub
 
         ''' <summary>
