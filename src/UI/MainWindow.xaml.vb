@@ -929,7 +929,8 @@ Namespace Lodestone.UI
             ' Refuse to start a download we already know will fail. Doing this
             ' before BeginWork means the buttons stay usable and the user can go
             ' fix the directory immediately.
-            If Not RequireWritableGameRoot() Then Return
+            Dim okRoot = RequireWritableGameRoot()
+            If Not okRoot Then Return
             Dim root = _config.GameRoot
             Dim versionId = pick.Id
 
@@ -1363,9 +1364,13 @@ Namespace Lodestone.UI
         ''' the exact same install path as the main 安装此版本 button.</summary>
         Private Sub VersionCardInstall_Click(sender As Object, e As RoutedEventArgs)
             Dim btn = TryCast(sender, Button)
-            If btn Is Nothing Then Return
+            If btn Is Nothing Then
+                Return
+            End If
             Dim choice = TryCast(btn.Tag, VersionChoice)
-            If choice Is Nothing Then Return
+            If choice Is Nothing Then
+                Return
+            End If
             VersionCombo.SelectedItem = choice
             OnInstallClick(sender, e)
         End Sub
@@ -2375,7 +2380,20 @@ Namespace Lodestone.UI
         Private Sub EnsurePopularModsLoaded()
             If _modPopularLoaded OrElse _busy Then Return
             Dim inst = CurrentInstance()
-            If inst Is Nothing OrElse Not inst.HasLoader() Then Return
+            ' Say why the list is empty instead of leaving a blank page. A user who
+            ' has only a vanilla install sees nothing here and cannot tell whether
+            ' the page is broken or simply has no target yet.
+            If inst Is Nothing Then
+                TxtModStatus.Text = "还没有选中要安装到的实例。先在「启动」页新建或选中一个带模组的版本。"
+                BtnModRetry.Visibility = Visibility.Collapsed
+                Return
+            End If
+            If Not inst.HasLoader() Then
+                TxtModStatus.Text = "当前实例「" & inst.DisplayName &
+                    "」是原版，没有模组加载器。先在「下载 → 加载器」装 Forge / NeoForge / Fabric，再回来选模组。"
+                BtnModRetry.Visibility = Visibility.Collapsed
+                Return
+            End If
             _modPopularLoaded = True
             _modQueryUsed = ""
             _modShowingPopular = True
@@ -2454,6 +2472,7 @@ Namespace Lodestone.UI
         ''' prototype's yeargrp/yearhd collapsible sections. The search box filters
         ''' by id and the sort combo flips the order.
         ''' </summary>
+
         Private Sub RebuildYearGroups()
             If YearGroups Is Nothing OrElse _allVersionChoices Is Nothing Then Return
 
@@ -2481,6 +2500,10 @@ Namespace Lodestone.UI
                 byYear(y).Add(c)
             Next
             years.Sort()
+            ' Sort ascending first, then reverse for newest-first. The earlier
+            ' version only reversed when the combo said so, so the default
+            ' ("最新优先", SelectedIndex 0) left the list oldest-first -- 2009 sat
+            ' at the top and the year the user actually wants was off-screen.
             If newestFirst Then years.Reverse()
 
             Dim groups = New List(Of YearGroup)()
@@ -3387,7 +3410,14 @@ Namespace Lodestone.UI
                          Dim builds As List(Of LoaderBuild) = Nothing
                          Dim failure As String = Nothing
                          Try
-                             builds = loader.GetLoaderBuilds(kind, mc, CancellationToken.None)
+                             ' Watchdog: a hung HTTP request used to leave the row on
+                             ' "获取中……" forever with no way to recover. A query that
+                             ' takes this long is not going to answer.
+                             Using cts As New CancellationTokenSource(TimeSpan.FromSeconds(45))
+                                 builds = loader.GetLoaderBuilds(kind, mc, cts.Token)
+                             End Using
+                         Catch ex As OperationCanceledException
+                             failure = "查询超时（45 秒无响应），请检查网络后重试。"
                          Catch ex As Exception
                              failure = ex.Message
                          End Try
@@ -3755,6 +3785,23 @@ Namespace Lodestone.UI
             RunOnUi(Sub()
                         If percent >= 0 AndAlso percent <= 100 Then LaunchProgress.Value = percent
                         If Not String.IsNullOrEmpty(message) Then TxtStatus.Text = message
+                        ' TxtStatus and LaunchProgress live in a zero-sized compat block,
+                        ' so writing only to them made an in-progress download look like
+                        ' nothing happened. Mirror the state onto the visible status
+                        ' pill and add a real progress bar to it while work runs.
+                        If TxtStatusPill IsNot Nothing Then
+                            Dim label = If(String.IsNullOrEmpty(message), "处理中", message)
+                            If percent > 0 AndAlso percent < 100 Then
+                                label &= "（" & Math.Round(percent) & "%）"
+                            End If
+                            TxtStatusPill.Text = label
+                        End If
+                        If InlineProgress IsNot Nothing Then
+                            Dim running = percent > 0 AndAlso percent < 100
+                            InlineProgress.Visibility =
+                                If(running, Visibility.Visible, Visibility.Collapsed)
+                            If running Then InlineProgress.Value = percent
+                        End If
                     End Sub)
         End Sub
 
@@ -3769,6 +3816,18 @@ Namespace Lodestone.UI
         ''' </summary>
         Private Sub UpdateStatusPill()
             If TxtStatusPill Is Nothing Then Return
+            ' While an install runs the pill belongs to the progress readout, not
+            ' to the idle instance label. Without this guard SetStatus (called from
+            ' the download code) would immediately overwrite the percentage and the
+            ' operation looked like it never started.
+            If _busy AndAlso Not String.IsNullOrEmpty(TxtStatus.Text) Then
+                TxtStatusPill.Text = TxtStatus.Text
+                If EllipseStatusDot IsNot Nothing Then
+                    EllipseStatusDot.SetResourceReference(
+                        System.Windows.Shapes.Shape.FillProperty, "AccentBrush")
+                End If
+                Return
+            End If
             Dim inst = CurrentInstance()
             Dim name = If(inst IsNot Nothing, inst.DisplayName, "未选择版本")
             Dim state = If(_gameRunning, "运行中", "空闲")

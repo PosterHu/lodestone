@@ -241,6 +241,16 @@
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        FontSize="11" FontWeight="SemiBold"
                                        Margin="8,0,0,0" VerticalAlignment="Center" />
+                            <!-- Visible progress while an install runs. The real
+                                 ProgressBar used by the code-behind lives in a
+                                 zero-sized compat block, so without this an
+                                 in-flight download showed no feedback at all. -->
+                            <ProgressBar x:Name="InlineProgress" Width="60" Height="4"
+                                         Minimum="0" Maximum="100" Value="0"
+                                         Margin="10,0,0,0" VerticalAlignment="Center"
+                                         Foreground="{DynamicResource AccentBrush}"
+                                         Background="{DynamicResource CardBorderBrush}"
+                                         BorderThickness="0" />
                         </StackPanel>
                     </Border>
                     <Button x:Name="BtnCommandPalette" Content="Ctrl+K 命令面板"
