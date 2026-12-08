@@ -9,7 +9,7 @@ Imports System.Runtime.InteropServices
 <Assembly: AssemblyDescription("Minecraft 启动器（测试版）")>
 <Assembly: AssemblyCompany("PosterHu")>
 <Assembly: AssemblyCopyright("Copyright © 2026 PosterHu")>
-<Assembly: AssemblyVersion("0.9.1.0")>
-<Assembly: AssemblyFileVersion("0.9.1.0")>
-<Assembly: AssemblyInformationalVersion("0.9.1-beta.2")>
+<Assembly: AssemblyVersion("0.9.2.0")>
+<Assembly: AssemblyFileVersion("0.9.2.0")>
+<Assembly: AssemblyInformationalVersion("0.9.2-beta.3")>
 <Assembly: ComVisible(False)>
