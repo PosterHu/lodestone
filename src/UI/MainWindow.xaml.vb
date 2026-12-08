@@ -413,6 +413,24 @@ Namespace Lodestone.UI
             If String.IsNullOrWhiteSpace(TxtLoaderMc.Text) Then
                 TxtLoaderMc.Text = MinecraftVersionOf(inst)
             End If
+            ' The merged page's loader rows query against a picked Minecraft version.
+            ' Selecting an instance is a strong signal of intent, so seed the picker
+            ' from it: the user lands on 下载 and can immediately add a loader without
+            ' hunting for the version again.
+            If _pickedMc Is Nothing AndAlso TxtInstanceTitle IsNot Nothing Then
+                Dim mcOfInst = MinecraftVersionOf(inst)
+                If Not String.IsNullOrWhiteSpace(mcOfInst) Then
+                    Dim seeded As New VersionChoice With {
+                        .Id = mcOfInst,
+                        .IsInstalled = True,
+                        .VersionType = "release",
+                        .ReleaseDate = "",
+                        .InstalledVisibility = Visibility.Visible,
+                        .CardOpacity = 1.0
+                    }
+                    PickMinecraftVersion(seeded, collapseList:=False)
+                End If
+            End If
             RefreshInstanceSettings(inst)
             RefreshExportSource()
             RefreshLaunchSummary(inst)
@@ -1391,15 +1409,18 @@ Namespace Lodestone.UI
         ''' six loader rows, and reset their state because the previous queries were
         ''' for a different Minecraft version.
         ''' </summary>
-        Private Sub PickMinecraftVersion(choice As VersionChoice)
+        Private Sub PickMinecraftVersion(choice As VersionChoice, Optional collapseList As Boolean = True)
             If choice Is Nothing Then Return
             _pickedMc = choice
 
             If TxtPickedMc IsNot Nothing Then TxtPickedMc.Text = choice.Id
             If PanelLoaderRows IsNot Nothing Then PanelLoaderRows.Visibility = Visibility.Visible
             ' Collapse the long year list so the loader rows are reachable without
-            ' scrolling past hundreds of cards.
-            If PanelVersionList IsNot Nothing Then PanelVersionList.Visibility = Visibility.Collapsed
+            ' scrolling past hundreds of cards. Not done when the pick was seeded
+            ' from an instance: the user has not browsed yet and would lose context.
+            If collapseList AndAlso PanelVersionList IsNot Nothing Then
+                PanelVersionList.Visibility = Visibility.Collapsed
+            End If
 
             ResetLoaderStates()
             UpdateLoaderSelText()

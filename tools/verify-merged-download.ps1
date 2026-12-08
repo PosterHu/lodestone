@@ -63,6 +63,9 @@ Click "BtnSubVanilla"
 Check "原版 shows the merged page" ((Vis "PanelDlVanilla") -eq [System.Windows.Visibility]::Visible) "visible"
 
 # ============ the loader rows are hidden until a version is picked ============
+# Clear any pick seeded from the selected instance so we test the empty state.
+$clearBtn = $w.FindName("BtnClearPickedMc")
+if ($clearBtn) { $clearBtn.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Controls.Button]::ClickEvent))); $w.UpdateLayout() }
 Check "loader rows hidden before pick" ((Vis "PanelLoaderRows") -eq [System.Windows.Visibility]::Collapsed) "PanelLoaderRows=$(Vis 'PanelLoaderRows')"
 
 $startBtn = $w.FindName("BtnLoaderInstall")
@@ -86,7 +89,7 @@ if ($choiceType) {
     $choiceType.GetProperty("InstalledVisibility").SetValue($vc, [System.Windows.Visibility]::Collapsed, $null)
     $choiceType.GetProperty("CardOpacity").SetValue($vc, 1.0, $null)
 
-    $pick.Invoke($w, @($vc))
+    $pick.Invoke($w, @($vc, $true))
     $w.UpdateLayout()
 
     Check "picked version shown in the row" ($w.FindName("TxtPickedMc").Text -eq "1.20.1") "TxtPickedMc=$($w.FindName('TxtPickedMc').Text)"
