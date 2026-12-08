@@ -233,6 +233,21 @@ foreach($l in $loaders){
     if ($l.sig -eq "ok") { $stCol = $ok }
     if ($l.sig -eq "err") { $stCol = $err }
     T $g $l.st $fXs $stCol 86 ($ly+30)
+    $bx = 950
+    $hs = @(5,8,11)
+    $barCol = $ink3
+    $barLit = 0
+    $sigTxt = "可添加"
+    if ($l.sig -eq "ok") { $barCol = $ok; $barLit = 3; $sigTxt = "就绪" }
+    if ($l.sig -eq "info") { $barCol = $info; $barLit = 2; $sigTxt = "获取中" }
+    if ($l.sig -eq "err") { $barCol = $err; $barLit = 1; $sigTxt = "失败" }
+    for ($bi = 0; $bi -lt 3; $bi++) {
+        $bh = $hs[$bi]
+        $fill = $ink3
+        if ($bi -lt $barLit) { $fill = $barCol }
+        $g.FillRectangle((New-Object System.Drawing.SolidBrush($fill)), $bx + $bi * 6, ($ly + 26 - $bh), 4, $bh)
+    }
+    T $g $sigTxt $fXs $barCol ($bx + 22) ($ly + 18)
     T $g ([char]0x203A) $fSm $ink3 1040 ($ly+18)
     $ly += 60
 }
