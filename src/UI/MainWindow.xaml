@@ -1999,7 +1999,8 @@
                     BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="1"
                     CornerRadius="12" Visibility="Collapsed">
                 <Border.Effect>
-                    <DropShadowEffect Color="#0F172A" BlurRadius="24" ShadowDepth="8" Opacity="0.18" />
+                    <DropShadowEffect BlurRadius="24" ShadowDepth="8" Opacity="0.18"
+                                       Color="{StaticResource ShadowColor}" />
                 </Border.Effect>
                 <StackPanel>
                     <TextBox x:Name="TxtCommandQuery" Style="{StaticResource PclTextBox}"

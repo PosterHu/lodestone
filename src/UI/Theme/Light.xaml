@@ -68,6 +68,8 @@
     <SolidColorBrush x:Key="LogErrorBrush" Color="#F87171" />
 
     <SolidColorBrush x:Key="OverlayBrush" Color="#4D0F172A" />
+    <!-- Color (not Brush) so DropShadowEffect.Color can bind to it. -->
+    <Color x:Key="ShadowColor">#0F172A</Color>
 
     <!-- Loader / version tag colours -->
     <SolidColorBrush x:Key="BadgeForgeBrush" Color="#FEF3E2" />

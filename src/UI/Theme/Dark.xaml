@@ -63,6 +63,7 @@
     <SolidColorBrush x:Key="LogErrorBrush" Color="#F87171" />
 
     <SolidColorBrush x:Key="OverlayBrush" Color="#8C020617" />
+    <Color x:Key="ShadowColor">#020617</Color>
 
     <SolidColorBrush x:Key="BadgeForgeBrush" Color="#43290B" />
     <SolidColorBrush x:Key="BadgeForgeTextBrush" Color="#FBBF24" />
