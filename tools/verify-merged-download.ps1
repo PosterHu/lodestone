@@ -54,13 +54,15 @@ $nav.RaiseEvent((New-Object System.Windows.RoutedEventArgs([System.Windows.Contr
 $w.UpdateLayout()
 Check "download page opens" (($w.FindName("PageDownload")).Visibility -eq [System.Windows.Visibility]::Visible) "visible"
 
-# ============ task 1: 加载器 sub-nav routes to the vanilla page ============
-Click "BtnSubLoader"
-Check "加载器 routes to merged page" ((Vis "PanelDlVanilla") -eq [System.Windows.Visibility]::Visible) "PanelDlVanilla=$(Vis 'PanelDlVanilla')"
-Check "loading page no longer separate" ((Vis "PanelDlMod") -eq [System.Windows.Visibility]::Collapsed) "PanelDlMod=$(Vis 'PanelDlMod')"
+# ============ task 1: there is exactly ONE install page ============
+# The 加载器 tab is gone: it plotted the same page as 原版 and read as a separate
+# feature. The legacy name survives as a zero-sized control for old handlers.
+$legacy = $w.FindName("BtnSubLoader")
+Check "legacy 加载器 control is not visible" ($legacy -ne $null -and -not $legacy.IsHitTestVisible) $(if ($legacy) { "hit-testable=$($legacy.IsHitTestVisible)" } else { "missing" })
 
 Click "BtnSubVanilla"
 Check "原版 shows the merged page" ((Vis "PanelDlVanilla") -eq [System.Windows.Visibility]::Visible) "visible"
+Check "only one install surface" ((Vis "PanelDlMod") -eq [System.Windows.Visibility]::Collapsed) "PanelDlMod=$(Vis 'PanelDlMod')"
 
 # ============ the loader rows are hidden until a version is picked ============
 # Clear any pick seeded from the selected instance so we test the empty state.

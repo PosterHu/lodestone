@@ -100,8 +100,8 @@ minimise and close; no system title bar).
   changed again. The single 开始下载 button installs vanilla first and then the
   chosen loader, or just vanilla when no loader is selected — the loader's
   Minecraft version follows the picked version automatically.
-- **Download page**: a sub-nav (vanilla / mod / modpack / loader) where "loader"
-  and "vanilla" are the same page. The vanilla pane is a year-grouped, searchable
+- **Download page**: a sub-nav of vanilla / mod / modpack only — loader selection
+  lives inside the vanilla page. The vanilla pane is a year-grouped, searchable
   and sortable version list; picking a version locks it in and reveals the loader
   rows, and installed versions are marked green. The mod pane loads Modrinth's
   popular list **sorted by downloads** as soon as it opens, with icons, authors

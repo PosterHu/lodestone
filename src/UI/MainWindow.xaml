@@ -890,14 +890,18 @@
                     <Border Grid.Row="0" Background="{DynamicResource NavBackgroundBrush}"
                             BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,0,0,1">
                         <StackPanel Orientation="Horizontal" Margin="24,0,24,0">
-                            <Button x:Name="BtnSubLoader" Content="加载器" Tag="on"
+                            <!-- No 加载器 tab: loader selection lives inside 原版 after a
+                                 version is picked. A second entry plotted the same page,
+                                 which read as a separate feature that did nothing. -->
+                            <Button x:Name="BtnSubVanilla" Content="原版" Tag="on"
                                     Style="{StaticResource PclSegButton}" Margin="0" />
-                            <Button x:Name="BtnSubVanilla" Content="原版"
-                                    Style="{StaticResource PclSegButton}" Margin="4,0,0,0" />
                             <Button x:Name="BtnSubMod" Content="模组"
                                     Style="{StaticResource PclSegButton}" Margin="4,0,0,0" />
                             <Button x:Name="BtnSubPack" Content="整合包"
                                     Style="{StaticResource PclSegButton}" Margin="4,0,0,0" />
+                            <!-- Kept zero-sized so the legacy handler keeps resolving. -->
+                            <Button x:Name="BtnSubLoader" Content="加载器" Width="0" Height="0"
+                                    Opacity="0" IsHitTestVisible="False" />
                         </StackPanel>
                     </Border>
 

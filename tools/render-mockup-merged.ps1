@@ -82,7 +82,7 @@ Chrome $g
 $g.FillRectangle((New-Object System.Drawing.SolidBrush($white)),0,88,$W,44)
 $g.DrawLine((New-Object System.Drawing.Pen($line,1)),0,131,$W,131)
 $x = 26
-foreach($n in @("加载器","原版","模组","整合包")){
+foreach($n in @("原版","模组","整合包")){
     $on = ($n -eq "原版")
     $col = $ink2
     if($on){ $col = $teal }
@@ -176,7 +176,7 @@ Chrome $g
 $g.FillRectangle((New-Object System.Drawing.SolidBrush($white)),0,88,$W,44)
 $g.DrawLine((New-Object System.Drawing.Pen($line,1)),0,131,$W,131)
 $x = 26
-foreach($n in @("加载器","原版","模组","整合包")){
+foreach($n in @("原版","模组","整合包")){
     $on = ($n -eq "原版")
     $col = $ink2
     if($on){ $col = $teal }
