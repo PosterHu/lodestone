@@ -240,14 +240,18 @@
                             <TextBlock x:Name="TxtStatusPill" Text="未选择版本 · 空闲"
                                        Foreground="{DynamicResource TextSecondaryBrush}"
                                        FontSize="11" FontWeight="SemiBold"
-                                       Margin="8,0,0,0" VerticalAlignment="Center" />
+                                       Margin="8,0,0,0" VerticalAlignment="Center"
+                                       MaxWidth="220" TextTrimming="CharacterEllipsis" />
                             <!-- Visible progress while an install runs. The real
                                  ProgressBar used by the code-behind lives in a
                                  zero-sized compat block, so without this an
-                                 in-flight download showed no feedback at all. -->
+                                 in-flight download showed no feedback at all.
+                                 Collapsed by default: an idle grey stub in the
+                                 pill just looks like a rendering artefact. -->
                             <ProgressBar x:Name="InlineProgress" Width="60" Height="4"
                                          Minimum="0" Maximum="100" Value="0"
                                          Margin="10,0,0,0" VerticalAlignment="Center"
+                                         Visibility="Collapsed"
                                          Foreground="{DynamicResource AccentBrush}"
                                          Background="{DynamicResource CardBorderBrush}"
                                          BorderThickness="0" />
@@ -407,19 +411,29 @@
                                 <StackPanel Margin="18,18,18,14">
                                     <TextBlock Text="当前版本" FontSize="11"
                                                Foreground="{DynamicResource TextSecondaryBrush}" />
-                                    <StackPanel Orientation="Horizontal" Margin="0,2,0,0">
-                                        <TextBlock x:Name="TxtLaunchVersion" Text="未选择"
+                                    <!-- Version name and loader badge: two real columns.
+                                         In a horizontal StackPanel the name got infinite
+                                         width, so a long id such as 1.21.1-fabric-0.16.10
+                                         drew straight over the badge. -->
+                                    <Grid Margin="0,2,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="TxtLaunchVersion" Grid.Column="0" Text="未选择"
                                                    FontSize="24" FontWeight="Bold"
                                                    Foreground="{DynamicResource TextPrimaryBrush}"
-                                                   TextTrimming="CharacterEllipsis" />
-                                        <Border x:Name="BadgeLoader" Background="{DynamicResource BadgeVanillaBrush}"
+                                                   TextTrimming="CharacterEllipsis"
+                                                   VerticalAlignment="Center" />
+                                        <Border x:Name="BadgeLoader" Grid.Column="1"
+                                                Background="{DynamicResource BadgeVanillaBrush}"
                                                 CornerRadius="4" Padding="7,2" Margin="9,6,0,0"
                                                 VerticalAlignment="Center">
                                             <TextBlock x:Name="TxtLaunchLoader" Text="原版"
                                                        Foreground="{DynamicResource BadgeVanillaTextBrush}"
                                                        FontSize="10" FontWeight="Bold" />
                                         </Border>
-                                    </StackPanel>
+                                    </Grid>
                                     <TextBlock x:Name="TxtLaunchSub" Text=""
                                                FontSize="12" Margin="0,2,0,14"
                                                Foreground="{DynamicResource TextSecondaryBrush}"
@@ -482,15 +496,24 @@
                                 </Button>
                                 <Button x:Name="BtnAccountManage" Style="{StaticResource PclButton}"
                                         Padding="18,11" Height="40" HorizontalContentAlignment="Stretch">
+                                    <!-- Three columns so a long account name ellipsises
+                                         instead of painting over 「账号管理」. -->
                                     <Grid>
-                                        <TextBlock Text="👤  账号管理" FontSize="12"
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock Grid.Column="0" Text="👤  账号管理" FontSize="12"
                                                    HorizontalAlignment="Left" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource TextSecondaryBrush}" />
-                                        <TextBlock x:Name="TxtAccountSummary" Text="未登录"
+                                        <TextBlock x:Name="TxtAccountSummary" Grid.Column="1" Text="未登录"
                                                    FontSize="11" HorizontalAlignment="Right"
-                                                   VerticalAlignment="Center" Margin="0,0,20,0"
+                                                   VerticalAlignment="Center" Margin="12,0,20,0"
+                                                   TextTrimming="CharacterEllipsis"
                                                    Foreground="{DynamicResource TextMutedBrush}" />
-                                        <TextBlock Text="›" FontSize="14" HorizontalAlignment="Right"
+                                        <TextBlock Grid.Column="2" Text="›" FontSize="14"
+                                                   HorizontalAlignment="Right"
                                                    VerticalAlignment="Center"
                                                    Foreground="{DynamicResource TextMutedBrush}" />
                                     </Grid>
@@ -499,15 +522,22 @@
                                 <!-- java row -->
                                 <Border BorderBrush="{DynamicResource CardBorderBrush}"
                                         BorderThickness="0,1,0,0" Padding="18,11">
-                                    <StackPanel Orientation="Horizontal">
-                                        <TextBlock x:Name="TxtJava" Text="自动选择 Java"
+                                    <!-- Two columns: the label keeps its width, the
+                                         resolved Java string ellipsises instead of
+                                         running off the card edge. -->
+                                    <Grid>
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto" />
+                                            <ColumnDefinition Width="*" />
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="TxtJava" Grid.Column="0" Text="自动选择 Java"
                                                    FontSize="11" VerticalAlignment="Center"
                                                    Foreground="{DynamicResource TextSecondaryBrush}" />
-                                        <TextBlock x:Name="TxtJavaSel" Text="Java 21"
+                                        <TextBlock x:Name="TxtJavaSel" Grid.Column="1" Text="Java 21"
                                                    FontSize="11" FontWeight="Bold" VerticalAlignment="Center"
-                                                   Margin="8,0,0,0"
+                                                   Margin="8,0,0,0" TextTrimming="CharacterEllipsis"
                                                    Foreground="{DynamicResource TextPrimaryBrush}" />
-                                    </StackPanel>
+                                    </Grid>
                                 </Border>
                             </StackPanel>
                         </Border>
@@ -1016,6 +1046,7 @@
                                                                Foreground="{DynamicResource TextPrimaryBrush}" />
                                                     <TextBlock x:Name="TxtLoaderStateForge" Text="可以添加" FontSize="11"
                                                                Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               TextWrapping="Wrap"
                                                                Margin="0,2,0,0" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal"
@@ -1056,6 +1087,7 @@
                                                                Foreground="{DynamicResource TextPrimaryBrush}" />
                                                     <TextBlock x:Name="TxtLoaderStateNeoForge" Text="可以添加" FontSize="11"
                                                                Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               TextWrapping="Wrap"
                                                                Margin="0,2,0,0" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal"
@@ -1096,6 +1128,7 @@
                                                                Foreground="{DynamicResource TextPrimaryBrush}" />
                                                     <TextBlock x:Name="TxtLoaderStateFabric" Text="可以添加" FontSize="11"
                                                                Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               TextWrapping="Wrap"
                                                                Margin="0,2,0,0" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal"
@@ -1136,6 +1169,7 @@
                                                                Foreground="{DynamicResource TextPrimaryBrush}" />
                                                     <TextBlock x:Name="TxtLoaderStateQuilt" Text="可以添加" FontSize="11"
                                                                Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               TextWrapping="Wrap"
                                                                Margin="0,2,0,0" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal"
@@ -1176,6 +1210,7 @@
                                                                Foreground="{DynamicResource TextPrimaryBrush}" />
                                                     <TextBlock x:Name="TxtLoaderStateOptiFine" Text="可以添加" FontSize="11"
                                                                Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               TextWrapping="Wrap"
                                                                Margin="0,2,0,0" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal"
@@ -1216,6 +1251,7 @@
                                                                Foreground="{DynamicResource TextPrimaryBrush}" />
                                                     <TextBlock x:Name="TxtLoaderStateLiteLoader" Text="可以添加" FontSize="11"
                                                                Foreground="{DynamicResource TextSecondaryBrush}"
+                                                               TextWrapping="Wrap"
                                                                Margin="0,2,0,0" />
                                                 </StackPanel>
                                                 <StackPanel Grid.Column="2" Orientation="Horizontal"
@@ -1305,11 +1341,19 @@
                             <Border Grid.Row="1" Background="{DynamicResource NavBackgroundBrush}"
                                     BorderBrush="{DynamicResource CardBorderBrush}" BorderThickness="0,1,0,0"
                                     Padding="24,12">
+                                <!-- Two columns. Both children used to sit in the same
+                                     unnamed Grid cell, so 「当前选择：…」 drew underneath
+                                     「开始下载」 as soon as a version was picked. -->
                                 <Grid>
-                                    <TextBlock x:Name="TxtLoaderSelText" Text="当前选择：未选择版本"
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*" />
+                                        <ColumnDefinition Width="Auto" />
+                                    </Grid.ColumnDefinitions>
+                                    <TextBlock x:Name="TxtLoaderSelText" Grid.Column="0" Text="当前选择：未选择版本"
                                                FontSize="12" VerticalAlignment="Center"
+                                               TextTrimming="CharacterEllipsis" Margin="0,0,12,0"
                                                Foreground="{DynamicResource TextSecondaryBrush}" />
-                                    <Button x:Name="BtnLoaderInstall" Content="开始下载"
+                                    <Button x:Name="BtnLoaderInstall" Grid.Column="1" Content="开始下载"
                                             Style="{StaticResource PclPrimaryButton}"
                                             HorizontalAlignment="Right" Padding="20,9" FontSize="13"
                                             IsEnabled="False" />
@@ -1338,19 +1382,27 @@
                                            Foreground="{DynamicResource TextPrimaryBrush}" />
                                 <TextBlock Text="留空即按下载量显示热门 Mod；输入关键词后按相关度搜索。"
                                            Style="{StaticResource PclSub}" Margin="0,2,0,12" />
-                                <StackPanel Orientation="Horizontal">
-                                    <TextBox x:Name="TxtModQuery" Width="300" Height="34"
-                                             Style="{StaticResource PclTextBox}" FontSize="13" />
-                                    <Button x:Name="BtnModSearch" Content="搜索"
-                                            Style="{StaticResource PclButton}" Margin="8,0,0,0" />
-                                    <Button x:Name="BtnModRetry" Content="重试"
-                                            Style="{StaticResource PclButton}" Margin="8,0,0,0"
-                                            Visibility="Collapsed" />
-                                    <Button x:Name="BtnModGoLoader" Content="去装加载器"
-                                            Style="{StaticResource PclButton}" Margin="8,0,0,0"
-                                            Visibility="Collapsed" />
+                                <!-- Two rows: the search controls keep their widths on
+                                     the first line, and TxtModTarget gets a real width
+                                     on the second. Inside the old horizontal StackPanel
+                                     it had infinite width, so TextTrimming did nothing
+                                     and the target string ran off the card. -->
+                                <StackPanel>
+                                    <StackPanel Orientation="Horizontal">
+                                        <TextBox x:Name="TxtModQuery" Width="300" Height="34"
+                                                 Style="{StaticResource PclTextBox}" FontSize="13" />
+                                        <Button x:Name="BtnModSearch" Content="搜索"
+                                                Style="{StaticResource PclButton}" Margin="8,0,0,0" />
+                                        <Button x:Name="BtnModRetry" Content="重试"
+                                                Style="{StaticResource PclButton}" Margin="8,0,0,0"
+                                                Visibility="Collapsed" />
+                                        <Button x:Name="BtnModGoLoader" Content="去装加载器"
+                                                Style="{StaticResource PclButton}" Margin="8,0,0,0"
+                                                Visibility="Collapsed" />
+                                    </StackPanel>
                                     <TextBlock x:Name="TxtModTarget" Text="" FontSize="11"
-                                               VerticalAlignment="Center" Margin="12,0,0,0"
+                                               VerticalAlignment="Center" Margin="0,8,0,0"
+                                               TextTrimming="CharacterEllipsis"
                                                Foreground="{DynamicResource TextSecondaryBrush}" />
                                 </StackPanel>
                                 <TextBlock x:Name="TxtModHint" Text="" Style="{StaticResource PclHint}"
@@ -1541,8 +1593,10 @@
                             <TextBlock Text="常用入口与诊断信息" Style="{StaticResource PclSub}"
                                        Margin="0,2,0,16" />
 
-                            <!-- feature card grid (.fgrid) -->
-                            <UniformGrid Columns="5" Margin="0,0,0,18">
+                            <!-- feature card grid (.fgrid) — three columns, not five:
+                                 at the 700px minimum window width five cells left
+                                 ~120px each and the captions collided. -->
+                            <UniformGrid Columns="3" Margin="0,0,0,18">
                                 <Button x:Name="BtnEntryPackImport" Style="{StaticResource PclFeatureCard}"
                                         Margin="0,0,5,0">
                                     <StackPanel>
@@ -1867,12 +1921,20 @@
                                     </Border>
                                     <StackPanel Margin="14">
                                         <TextBlock Text="游戏目录" Style="{StaticResource PclLabel}" />
-                                        <StackPanel Orientation="Horizontal">
-                                            <TextBox x:Name="TxtGameRoot" Style="{StaticResource PclTextBox}"
-                                                     Width="520" />
-                                            <Button x:Name="BtnBrowseRoot" Content="浏览…"
+                                        <!-- No fixed Width: 520 overflowed the card as
+                                             soon as the window went below ~900px. The
+                                             text box now takes the leftover width and
+                                             the button keeps its own. -->
+                                        <Grid>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBox x:Name="TxtGameRoot" Grid.Column="0"
+                                                     Style="{StaticResource PclTextBox}" />
+                                            <Button x:Name="BtnBrowseRoot" Grid.Column="1" Content="浏览…"
                                                     Style="{StaticResource PclButton}" Margin="8,0,0,0" />
-                                        </StackPanel>
+                                        </Grid>
 
                                         <!-- inline validation, like .errtext / .infobox -->
                                         <TextBlock x:Name="TxtRootWarning" Text="" FontSize="11"
@@ -2051,12 +2113,20 @@
                             <ListBox.ItemTemplate>
                                 <DataTemplate>
                                     <Border Background="Transparent" CornerRadius="7" Padding="10,8">
+                                        <!-- Title on the left, Detail on the right: two
+                                             columns, otherwise a long title painted over
+                                             the detail text. -->
                                         <Grid>
-                                            <TextBlock Text="{Binding Title}" FontSize="13"
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding Title}" FontSize="13"
                                                        HorizontalAlignment="Left"
+                                                       TextTrimming="CharacterEllipsis"
                                                        Foreground="{DynamicResource TextPrimaryBrush}" />
-                                            <TextBlock Text="{Binding Detail}" FontSize="10"
-                                                       HorizontalAlignment="Right"
+                                            <TextBlock Grid.Column="1" Text="{Binding Detail}" FontSize="10"
+                                                       HorizontalAlignment="Right" Margin="12,0,0,0"
                                                        Foreground="{DynamicResource TextMutedBrush}" />
                                         </Grid>
                                     </Border>

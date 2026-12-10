@@ -27,6 +27,7 @@ packages/
 
 # Local backups taken before rewriting a file
 _backup_ui/
+_backup/
 
 # Provisioned Java runtimes (JavaProvisioner output; re-downloadable)
 runtime/
