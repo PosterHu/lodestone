@@ -11,5 +11,5 @@ Imports System.Runtime.InteropServices
 <Assembly: AssemblyCopyright("Copyright © 2026 PosterHu")>
 <Assembly: AssemblyVersion("0.9.4.0")>
 <Assembly: AssemblyFileVersion("0.9.4.0")>
-<Assembly: AssemblyInformationalVersion("0.9.4-beta.5")>
+<Assembly: AssemblyInformationalVersion("0.9.4-beta.6")>
 <Assembly: ComVisible(False)>
