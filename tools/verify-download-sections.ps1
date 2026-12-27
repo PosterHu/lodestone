@@ -50,8 +50,10 @@ function Click($name) {
 }
 
 # --- sub-nav switches panels --------------------------------------------
+# BtnSubLoader no longer has its own panel: loader selection was merged into
+# the vanilla page, so clicking it routes to PanelDlVanilla (see ShowDownloadSection).
 $panels = @{
-    BtnSubLoader   = "PanelDlLoader"
+    BtnSubLoader   = "PanelDlVanilla"
     BtnSubVanilla  = "PanelDlVanilla"
     BtnSubMod      = "PanelDlMod"
     BtnSubPack     = "PanelDlPack"

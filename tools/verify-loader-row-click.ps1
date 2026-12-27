@@ -1,4 +1,4 @@
-﻿param([string]$Exe = (Join-Path $PSScriptRoot "..\bin\Release\Lodestone.exe"))
+param([string]$Exe = (Join-Path $PSScriptRoot "..\bin\Release\Lodestone.exe"))
 
 # Round-4 gap check: does clicking a loader ROW actually produce a visible change?
 #
@@ -73,16 +73,23 @@ $rows = @(
 
 foreach ($r in $rows) {
     $lbl = $w.FindName($r.lbl)
+    $drawer = $w.FindName("LoaderDrawer" + $r.name)
     $before = $lbl.Text
     Click $r.btn | Out-Null
     # Give the synchronous part of the handler a chance; the query itself is async
     # and its outcome does not matter — what matters is that the click was handled.
     for ($i = 0; $i -lt 3; $i++) { $w.Dispatcher.Invoke([System.Action] { }) | Out-Null }
     $after = $lbl.Text
-    Check "$($r.name) click changes its status" ($after -ne $before) "'$before' -> '$after'"
-
-    # Reset for the next row.
-    Click "BtnLoaderClear" | Out-Null
+    # beta.6: picking a Minecraft version starts fetching every loader at once, so
+    # the row is already on 获取中…… before the click. What the click must do now
+    # is open that row's own inline drawer (the PCL2-style version list).
+    $drawerVisible = ($drawer -ne $null -and $drawer.Visibility -eq [System.Windows.Visibility]::Visible)
+    Check "$($r.name) click opens its inline drawer" $drawerVisible "drawer=$($drawer.Visibility)"
+    Check "$($r.name) click leaves a real status" (-not [string]::IsNullOrWhiteSpace($after)) "'$before' -> '$after'"
+    # Clicking the same row again closes that drawer.
+    Click $r.btn | Out-Null
+    $w.UpdateLayout()
+    Check "$($r.name) second click closes the drawer" ($drawer.Visibility -eq [System.Windows.Visibility]::Collapsed) $drawer.Visibility
 }
 
 # --- a picked loader must update the footer summary ----------------------

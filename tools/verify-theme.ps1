@@ -5,10 +5,12 @@ if([System.Windows.Application]::Current -eq $null){ $app = New-Object System.Wi
 $corePath = Join-Path (Split-Path $Exe) "Lodestone.Core.dll"
 $coreAsm = [System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($corePath))
 $asm = [System.Reflection.Assembly]::Load([System.IO.File]::ReadAllBytes($Exe))
+$script:exeAsm = $asm
 $handler = [ResolveEventHandler]{
     param($s,$e)
     $name = (New-Object System.Reflection.AssemblyName($e.Name)).Name
     if($name -eq "Lodestone.Core"){ return $script:coreAsm }
+    if($name -eq "Lodestone"){ return $script:exeAsm }
     return $null
 }
 [AppDomain]::CurrentDomain.add_AssemblyResolve($handler)

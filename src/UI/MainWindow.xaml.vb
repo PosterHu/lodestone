@@ -92,6 +92,12 @@ Namespace Lodestone.UI
         ' must not overwrite the list for the mod the user is actually on.
         Private _modVersionToken As Integer = 0
 
+        ' Version picked inside the mod detail drawer. The old versions combobox on
+        ' the right rail still exists for compatibility, but the drawer is what the
+        ' user actually clicks now.
+        Private _modPickedVersion As ModVersion = Nothing
+        Private _modDetailFor As String = ""
+
         ' --- account page state --------------------------------------------------
         ' Sessions are persisted through AccountStore (DPAPI-encrypted), so a
         ' restart no longer forces a re-login. _accountStore is the in-memory
@@ -207,6 +213,9 @@ Namespace Lodestone.UI
             AddHandler BtnModMore.Click, AddressOf OnModMoreClick
             AddHandler ModList.SelectionChanged, AddressOf OnModSelected
             AddHandler BtnModInstall.Click, AddressOf OnModInstallClick
+            AddHandler BtnModDetailBack.Click, AddressOf OnModDetailBackClick
+            AddHandler BtnModDetailOpenModrinth.Click, AddressOf OnModDetailOpenModrinthClick
+            AddHandler BtnModDetailCopy.Click, AddressOf OnModDetailCopyClick
             AddHandler BtnPackBrowse.Click, AddressOf OnPackBrowseClick
             AddHandler BtnPackInstall.Click, AddressOf OnPackInstallClick
         AddHandler BtnExportPack.Click, AddressOf OnExportPackClick
@@ -1426,8 +1435,11 @@ Namespace Lodestone.UI
             UpdateLoaderSelText()
             If TxtLoaderStatus IsNot Nothing Then
                 TxtLoaderStatus.Text = "已选择 Minecraft " & choice.Id &
-                                       "。可以只装原版，也可以点一个加载器再加装。"
+                                       "，正在获取全部加载器版本…"
             End If
+            ' PCL2 behaviour: every loader list is fetched immediately for the
+            ' picked version, so the six rows show "N 个版本可选" without a click.
+            FetchAllLoaderBuilds(choice.Id)
         End Sub
 
         ''' <summary>Restore the year list so the user can pick a different version.</summary>
@@ -1661,10 +1673,22 @@ Namespace Lodestone.UI
 
         Private Sub OnApplySettingsClick(sender As Object, e As RoutedEventArgs)
             CaptureSettingsFromUi()
-            _config.Save()
+            Dim saved = _config.Save()
             ScanInstances()
             RefreshLaunchSummary(CurrentInstance())
-            SetStatus("设置已保存。")
+            UpdateJavaLabel()
+            If saved Then
+                SetStatus("设置已保存。")
+                ShowToast("设置已保存", "ok")
+            Else
+                ' Never claim success when the file could not be written: the user
+                ' would restart the launcher and find their change gone.
+                Dim why = If(String.IsNullOrEmpty(_config.LastSaveError), "未知原因", _config.LastSaveError)
+                SetStatus("设置保存失败：" & why)
+                ShowToast("设置保存失败：" & why, "err")
+                AppendLog("[设置] 保存失败：" & why & "  文件：" & _config.ConfigPath)
+            End If
+            RefreshRootWarning()
         End Sub
 
         ' ------------------------------------------------------------------
@@ -1815,6 +1839,7 @@ Namespace Lodestone.UI
                         Dim session = provider.Restore()
                         If session IsNot Nothing AndAlso session.IsUsable Then
                             _accountSession = session
+                            RememberAuthlibServerFor(active)
                             Dim ms = TryCast(provider, MicrosoftAccountProvider)
                             If ms IsNot Nothing AndAlso ms.HasRefreshToken Then
                                 _msRefreshToken = active.RefreshToken
@@ -1908,6 +1933,30 @@ Namespace Lodestone.UI
         ''' Tokens may be stale, so an expired one is flagged rather than silently
         ''' used for a launch.
         ''' </summary>
+        ''' <summary>
+        ''' Restore the skin-server into the field the launch path checks.
+        '''
+        ''' _authlibServer was only assigned while logging in. After a restart the
+        ''' saved account restored its token but not this field, so OnLaunchClick's
+        ''' "inject the skin site" branch never ran: the game started without
+        ''' -javaagent and Minecraft ignored the skin-site identity. That is what
+        ''' "外置登录后进游戏没有用" was. Read the server straight off the saved
+        ''' record here.
+        ''' </summary>
+        Private Sub RememberAuthlibServerFor(account As SavedAccount)
+            If account Is Nothing Then Return
+            If account.Kind = AccountKind.AuthlibInjector AndAlso Not String.IsNullOrWhiteSpace(account.Server) Then
+                _authlibServer = AuthlibAuth.NormalizeServer(account.Server)
+                ' Fill the password box from the remembered secret so "记住密码" is
+                ' visible: a password saved without being offered back would only
+                ' bloat the blob. Never overwrite something the user just typed.
+                If TxtAuthlibPassword IsNot Nothing AndAlso TxtAuthlibPassword.Password.Length = 0 AndAlso
+                   Not String.IsNullOrEmpty(account.Password) Then
+                    TxtAuthlibPassword.Password = account.Password
+                End If
+            End If
+        End Sub
+
         Private Sub ApplySavedAccountAsSession(account As SavedAccount)
             If account Is Nothing Then Return
             Try
@@ -1915,6 +1964,7 @@ Namespace Lodestone.UI
                 If provider Is Nothing Then Return
                 Dim session = provider.Restore()
                 _accountSession = session
+                RememberAuthlibServerFor(account)
                 Dim ms = TryCast(provider, MicrosoftAccountProvider)
                 If ms IsNot Nothing Then _msRefreshToken = account.RefreshToken
                 If session Is Nothing Then
@@ -1933,11 +1983,13 @@ Namespace Lodestone.UI
         ''' </summary>
         Private Sub RememberSession(kind As AccountKind, session As AccountSession,
                                     Optional refreshToken As String = "",
-                                    Optional server As String = "")
+                                    Optional server As String = "",
+                                    Optional password As String = "")
             If session Is Nothing OrElse _accountStore Is Nothing Then Return
             Try
                 Dim record = AccountStore.FromSession(kind, session, refreshToken, server)
                 If record Is Nothing Then Return
+                record.Password = If(password, "")
                 Dim stored = _accountStore.Upsert(record)
                 If Not _accountStore.Save() Then
                     SetAccountMessage("账户已在本次运行中生效，但保存失败：" & _accountStore.SaveError)
@@ -2199,7 +2251,13 @@ Namespace Lodestone.UI
         End Function
 
         Private Sub SetOfflineHint(message As String)
-            If TxtOfflineHint IsNot Nothing Then TxtOfflineHint.Text = If(message, "")
+            If TxtOfflineHint Is Nothing Then Return
+            TxtOfflineHint.Text = If(message, "")
+            ' The XAML ships this TextBlock Collapsed, and nothing ever turned it
+            ' back on: every offline-name validation message ("名字不能为空",
+            ' "至少 3 个字符", illegal characters) was invisible, so a bad name
+            ' looked like the save button simply did nothing.
+            TxtOfflineHint.Visibility = If(String.IsNullOrEmpty(message), Visibility.Collapsed, Visibility.Visible)
         End Sub
 
         ''' <summary>Mirror the offline name into the account-page editor.</summary>
@@ -2220,6 +2278,10 @@ Namespace Lodestone.UI
             CancelLogin()
             _accountSession = Nothing
             _msRefreshToken = ""
+            ' Signing out has to drop the skin-site identity too, or the next
+            ' offline launch would still carry an authlib-injector server.
+            _authlibServer = ""
+            _authlibClientToken = ""
             PanelDeviceCode.Visibility = Visibility.Collapsed
             TxtDeviceCode.Text = ""
             TxtDeviceUri.Text = ""
@@ -2367,6 +2429,11 @@ Namespace Lodestone.UI
 
         Private Sub AppendDownloadLog(line As String)
             If line Is Nothing Then Return
+            ' Also go to the visible log (更多 → 日志). Installer steps and loader
+            ' build counts used to land only in DownloadLog, which lives in a
+            ' zero-sized compat block, so after a failed install the log page was
+            ' still empty and the user had nothing to report.
+            AppendLog(line)
             RunOnUi(Sub()
                         If DownloadLog.Text.Length > 20000 Then DownloadLog.Clear()
                         DownloadLog.AppendText(line & Convert.ToChar(13) & Convert.ToChar(10))
@@ -2458,6 +2525,10 @@ Namespace Lodestone.UI
                 _modOffset = 0
                 ModList.ItemsSource = Nothing
                 _modHits.Clear()
+                ' A fresh search shows the card list again, not the old mod's detail.
+                If PanelModDetail IsNot Nothing Then PanelModDetail.Visibility = Visibility.Collapsed
+                If ModBrowseGrid IsNot Nothing Then ModBrowseGrid.Visibility = Visibility.Visible
+                _modPickedVersion = Nothing
             End If
             RunModSearch(reset)
         End Sub
@@ -2961,7 +3032,10 @@ Namespace Lodestone.UI
                              RunOnUi(Sub()
                                          ModList.ItemsSource = Nothing
                                          ModList.ItemsSource = _modHits
-                                         If _modHits.Count > 0 Then ModList.SelectedIndex = 0
+                                         ' Do not auto-select the first hit: selecting a
+                                         ' card opens its detail drawer now, and the list
+                                         ' should stay visible until the user clicks one.
+                                         ModList.SelectedItem = Nothing
                                          BtnModRetry.Visibility = Visibility.Collapsed
                                          Dim mode = If(_modShowingPopular, "按下载量降序", "按相关度")
                                          TxtModStatus.Text = mode & " · 共 " & _modTotal &
@@ -2987,42 +3061,211 @@ Namespace Lodestone.UI
             Dim hit = TryCast(ModList.SelectedItem, ModSearchHit)
             If hit Is Nothing Then Return
 
-            Dim inst = CurrentInstance()
-            If inst Is Nothing Then Return
+            ShowModDetail(hit)
+        End Sub
 
-            Dim mc = MinecraftVersionOf(inst)
-            Dim loaderSlug = ModrinthClient.LoaderSlug(inst.Loader.ToString())
+        ''' <summary>
+        ''' Open the PCL2-style mod detail: title, description, author/downloads,
+        ''' actions, then every published version of the mod grouped by the
+        ''' Minecraft versions it targets, each group/list clickable.
+        ''' </summary>
+        Private Sub ShowModDetail(hit As ModSearchHit)
+            If hit Is Nothing OrElse PanelModDetail Is Nothing Then Return
+            _modDetailFor = hit.ProjectRef
+            _modPickedVersion = Nothing
+            ' PanelModDetail sits in the same grid cell as ModBrowseGrid: hide the
+            ' browse grid, not just the ListBox, or both draw on top of each other.
+            If ModBrowseGrid IsNot Nothing Then ModBrowseGrid.Visibility = Visibility.Collapsed
+            PanelModDetail.Visibility = Visibility.Visible
+            TxtModDetailTitle.Text = hit.Title
+            Dim author = If(String.IsNullOrWhiteSpace(hit.Author), "未知作者", hit.Author)
+            TxtModDetailMeta.Text = author & " · 下载 " & FormatCount(hit.Downloads)
+            TxtModDetailDesc.Text = hit.Description
+            TxtModDetailHint.Text = ""
+            PanelModVersionGroups.Children.Clear()
+            PanelModVersionGroups.Children.Add(New TextBlock With {
+                .Text = "正在获取版本列表…",
+                .FontSize = 12,
+                .Margin = New Thickness(4, 8, 0, 8),
+                .Foreground = TryCast(FindResource("TextSecondaryBrush"), System.Windows.Media.Brush)
+            })
+            TxtModStatus.Text = "正在读取 " & hit.Title & " 的版本…"
+
             Dim slug = hit.ProjectRef
-
+            Dim token = _modVersionToken
             _modVersionToken += 1
             Dim myToken = _modVersionToken
-
-            ModVersionCombo.ItemsSource = Nothing
-            TxtModStatus.Text = "读取 " & hit.Title & " 的版本…"
-
             Task.Run(Sub()
+                         Dim versions As List(Of ModVersion) = Nothing
                          Try
                              Dim client As New ModrinthClient()
-                             Dim versions = client.GetVersions(slug, mc, loaderSlug, CancellationToken.None)
-                             RunOnUi(Sub()
-                                         ' A newer selection already started; its
-                                         ' reply owns the combo box now.
-                                         If myToken <> _modVersionToken Then Return
-                                         ModVersionCombo.ItemsSource = versions
-                                         If versions Is Nothing OrElse versions.Count = 0 Then
-                                             TxtModStatus.Text = "该模组没有适配 " & mc & " / " & loaderSlug & " 的版本。"
-                                         Else
-                                             ModVersionCombo.SelectedIndex = 0
-                                             TxtModStatus.Text = versions.Count & " 个可用版本。"
-                                         End If
-                                     End Sub)
-                         Catch ex As Exception
-                             RunOnUi(Sub()
-                                         If myToken <> _modVersionToken Then Return
-                                         TxtModStatus.Text = "读取版本失败：" & ex.Message
-                                     End Sub)
+                             ' No game-version/loader filter here: the detail list
+                             ' shows all releases grouped by MC version, like PCL2.
+                             versions = client.GetVersions(slug, "", "", CancellationToken.None)
+                         Catch
                          End Try
+                         RunOnUi(Sub()
+                                     If myToken <> _modVersionToken OrElse _modDetailFor <> slug Then Return
+                                     PopulateModDetailVersions(versions)
+                                 End Sub)
                      End Sub)
+        End Sub
+
+        ''' <summary>
+        ''' Sort Minecraft version labels newest first: release ids (26.4.1, 1.21)
+        ''' before snapshots (26w14a) and those before anything unknown.
+        '''
+        ''' Plain string ordering put "26w14a" above "26.4.1" because 'w' &gt; '.',
+        ''' so the detail list opened on an old snapshot instead of the current
+        ''' release. Numeric compare fixes that.
+        ''' </summary>
+        Private Shared Function CompareMinecraftVersionsDescending(a As String, b As String) As Integer
+            Dim ra = IsReleaseLike(a)
+            Dim rb = IsReleaseLike(b)
+            If ra <> rb Then Return If(ra, -1, 1)
+            If ra AndAlso rb Then
+                Dim pa = a.Split("."c), pb = b.Split("."c)
+                Dim n = Math.Min(pa.Length, pb.Length)
+                For i = 0 To n - 1
+                    Dim na As Long, nb As Long
+                    Long.TryParse(pa(i), na)
+                    Long.TryParse(pb(i), nb)
+                    If na <> nb Then Return nb.CompareTo(na)
+                Next
+                Return pb.Length.CompareTo(pa.Length)
+            End If
+            Return String.Compare(b, a, StringComparison.OrdinalIgnoreCase)
+        End Function
+
+        Private Shared Function IsReleaseLike(v As String) As Boolean
+            If String.IsNullOrEmpty(v) Then Return False
+            For Each ch In v
+                If (ch >= "0"c AndAlso ch <= "9"c) OrElse ch = "."c Then Continue For
+                Return False
+            Next
+            Return True
+        End Function
+
+        ''' <summary>Human count: 1234 -> 1.2K, 1200000 -> 1.2M.</summary>
+        Private Shared Function FormatCount(n As Long) As String
+            If n >= 1000000 Then Return (n / 1000000.0).ToString("0.0") & "M"
+            If n >= 1000 Then Return (n / 1000.0).ToString("0.0") & "K"
+            Return n.ToString()
+        End Function
+
+        ''' <summary>
+        ''' Build the grouped version list for the detail panel: one collapsible
+        ''' section per Minecraft version (newest first), each holding one clickable
+        ''' row per mod release for that MC version.
+        ''' </summary>
+        Private Sub PopulateModDetailVersions(versions As List(Of ModVersion))
+            PanelModVersionGroups.Children.Clear()
+            If versions Is Nothing OrElse versions.Count = 0 Then
+                TxtModStatus.Text = "这个模组没有可列出的版本。"
+                PanelModVersionGroups.Children.Add(New TextBlock With {
+                    .Text = "没有可列出的版本。",
+                    .FontSize = 12,
+                    .Margin = New Thickness(4, 8, 0, 8),
+                    .Foreground = TryCast(FindResource("TextSecondaryBrush"), System.Windows.Media.Brush)
+                })
+                Return
+            End If
+
+            ' Grouping: a release can target several MC versions; put it under the
+            ' first one so the same row does not appear twice.
+            Dim groups As New Dictionary(Of String, List(Of ModVersion))(StringComparer.OrdinalIgnoreCase)
+            Dim order As New List(Of String)()
+            For Each v In versions
+                Dim mc = If(v.GameVersions IsNot Nothing AndAlso v.GameVersions.Count > 0, v.GameVersions(0), "其他")
+                If Not groups.ContainsKey(mc) Then
+                    groups(mc) = New List(Of ModVersion)()
+                    order.Add(mc)
+                End If
+                groups(mc).Add(v)
+            Next
+            order.Sort(Function(a, b) CompareMinecraftVersionsDescending(a, b))
+
+            For Each mc In order
+                Dim section As New StackPanel With {.Margin = New Thickness(0, 0, 0, 8)}
+                Dim header As New Button With {
+                    .Content = mc & "（" & groups(mc).Count & " 个版本）",
+                    .Style = TryCast(FindResource("PclLoaderRow"), Style),
+                    .Height = 38
+                }
+                Dim items As New StackPanel With {.Visibility = Visibility.Collapsed, .Margin = New Thickness(14, 2, 0, 6)}
+                For Each v In groups(mc)
+                    Dim vv = v
+                    Dim btn As New Button With {
+                        .Style = TryCast(FindResource("PclLoaderRow"), Style),
+                        .Margin = New Thickness(0, 0, 0, 4)
+                    }
+                    Dim panel As New StackPanel With {.Orientation = Orientation.Horizontal}
+                    panel.Children.Add(New TextBlock With {
+                        .Text = vv.VersionNumber,
+                        .FontSize = 13,
+                        .FontWeight = FontWeights.Bold,
+                        .VerticalAlignment = VerticalAlignment.Center,
+                        .Foreground = TryCast(FindResource("TextPrimaryBrush"), System.Windows.Media.Brush)
+                    })
+                    ' release/beta/alpha as Modrinth reports it
+                    panel.Children.Add(New TextBlock With {
+                        .Text = "  " & If(String.IsNullOrEmpty(vv.VersionType), "", vv.VersionType),
+                        .FontSize = 10,
+                        .Margin = New Thickness(8, 0, 0, 0),
+                        .VerticalAlignment = VerticalAlignment.Center,
+                        .Foreground = TryCast(FindResource("TextMutedBrush"), System.Windows.Media.Brush)
+                    })
+                    btn.Content = panel
+                    AddHandler btn.Click, Sub(s, ev) ChooseModVersion(vv)
+                    items.Children.Add(btn)
+                Next
+                AddHandler header.Click, Sub(s, ev)
+                                              items.Visibility = If(items.Visibility = Visibility.Visible,
+                                                                    Visibility.Collapsed, Visibility.Visible)
+                                          End Sub
+                section.Children.Add(header)
+                section.Children.Add(items)
+                PanelModVersionGroups.Children.Add(section)
+            Next
+            TxtModStatus.Text = "共 " & versions.Count & " 个版本，已按 Minecraft 版本分组。点组展开、点版本选中。"
+        End Sub
+
+        ''' <summary>A version row in the detail panel was clicked: remember it.</summary>
+        Private Sub ChooseModVersion(v As ModVersion)
+            If v Is Nothing Then Return
+            _modPickedVersion = v
+            ModVersionCombo.ItemsSource = New List(Of ModVersion) From {v}
+            ModVersionCombo.SelectedIndex = 0
+            TxtModDetailHint.Text = "已选版本：" & v.VersionNumber
+            TxtModStatus.Text = "已选择 " & v.VersionNumber & "，点「安装到实例」安装。"
+        End Sub
+
+        Private Sub OnModDetailBackClick(sender As Object, e As RoutedEventArgs)
+            PanelModDetail.Visibility = Visibility.Collapsed
+            If ModBrowseGrid IsNot Nothing Then ModBrowseGrid.Visibility = Visibility.Visible
+            ModList.SelectedItem = Nothing
+        End Sub
+
+        Private Sub OnModDetailOpenModrinthClick(sender As Object, e As RoutedEventArgs)
+            Dim hit = TryCast(ModList.SelectedItem, ModSearchHit)
+            If hit Is Nothing OrElse String.IsNullOrEmpty(hit.ProjectRef) Then Return
+            Dim url = "https://modrinth.com/mod/" & hit.ProjectRef
+            Try
+                OpenUrlInBrowser(url)
+            Catch ex As Exception
+                TxtModDetailHint.Text = "无法打开浏览器：" & ex.Message
+            End Try
+        End Sub
+
+        Private Sub OnModDetailCopyClick(sender As Object, e As RoutedEventArgs)
+            Dim hit = TryCast(ModList.SelectedItem, ModSearchHit)
+            If hit Is Nothing Then Return
+            Try
+                Clipboard.SetText(hit.Title)
+                TxtModDetailHint.Text = "已复制名称。"
+            Catch ex As Exception
+                TxtModDetailHint.Text = "复制失败：" & ex.Message
+            End Try
         End Sub
 
         Private Sub OnModInstallClick(sender As Object, e As RoutedEventArgs)
@@ -3038,7 +3281,8 @@ Namespace Lodestone.UI
                 Return
             End If
 
-            Dim ver = TryCast(ModVersionCombo.SelectedItem, ModVersion)
+            Dim ver = _modPickedVersion
+            If ver Is Nothing Then ver = TryCast(ModVersionCombo.SelectedItem, ModVersion)
             Dim versionId = If(ver Is Nothing, "", If(ver.Id, ""))
             Dim mc = MinecraftVersionOf(inst)
             Dim loaderName = inst.Loader.ToString().ToLowerInvariant()
@@ -3359,12 +3603,203 @@ Namespace Lodestone.UI
         ' for it. Nothing is installed until 开始下载 is pressed.
         Private _loaderRowKind As LoaderKind = LoaderKind.Vanilla
         Private _loaderPickedBuild As LoaderBuild = Nothing
-        ' Bumped on every row click. A query result whose token is stale is
-        ' dropped, so clicking Forge then Fabric cannot leave Forge's reply
-        ' overwriting Fabric's panel. Replaces a global "querying" lock, which
-        ' made every other row unclickable while one request was in flight (and
-        ' permanently dead if that request never returned).
+        ' Queries the user explicitly starts. Used only by the legacy
+        ' "查询加载器" entry point; the merged download page no longer needs it.
         Private _loaderQueryToken As Integer = 0
+
+        ' Per-loader cache for the currently picked Minecraft version.
+        ' PCL2 fetches every loader's list as soon as a version is chosen, so the
+        ' six rows show counts ("N 个版本可选") without the user clicking each.
+        Private ReadOnly _loaderBuilds As New Dictionary(Of LoaderKind, List(Of LoaderBuild))()
+        Private ReadOnly _loaderErrors As New Dictionary(Of LoaderKind, String)()
+        Private ReadOnly _loaderFetching As New HashSet(Of LoaderKind)()
+        Private _loaderFetchedFor As String = ""
+
+        ''' <summary>
+        ''' Fetch all six loader build lists for the picked Minecraft version in
+        ''' parallel. Runs once per selected version; each reply updates only its
+        ''' own row, so a slow source cannot block or overwrite the others.
+        ''' </summary>
+        Private Sub FetchAllLoaderBuilds(mc As String)
+            If String.IsNullOrEmpty(mc) Then Return
+            _loaderFetchedFor = mc
+            For Each k In {LoaderKind.Forge, LoaderKind.NeoForge, LoaderKind.Fabric,
+                           LoaderKind.Quilt, LoaderKind.OptiFine, LoaderKind.LiteLoader}
+                _loaderBuilds.Remove(k)
+                _loaderErrors.Remove(k)
+                _loaderFetching.Remove(k)
+                SetLoaderState(k, "获取中……")
+            Next
+            Dim layout As New GameLayout(_config.GameRoot)
+            For Each kind In {LoaderKind.Forge, LoaderKind.NeoForge, LoaderKind.Fabric,
+                              LoaderKind.Quilt, LoaderKind.OptiFine, LoaderKind.LiteLoader}
+                FetchOneLoaderBuilds(kind, mc, layout)
+            Next
+        End Sub
+
+        ''' <summary>
+        ''' Query one loader's builds for one Minecraft version and store/display
+        ''' the result. Called six times in parallel by FetchAllLoaderBuilds and
+        ''' also when a row is clicked before its automatic reply has arrived.
+        ''' Marked fetching synchronously so two clicks cannot launch two requests.
+        ''' </summary>
+        Private Sub FetchOneLoaderBuilds(kind As LoaderKind, mc As String, layout As GameLayout)
+            If _loaderFetching.Contains(kind) Then Return
+            _loaderFetching.Add(kind)
+            SetLoaderState(kind, "获取中……")
+            Dim k = kind
+            Task.Run(Sub()
+                         Dim builds As List(Of LoaderBuild) = Nothing
+                         Dim failure As String = Nothing
+                         Try
+                             Dim loader As New LoaderInstaller(layout)
+                             ' 120s rather than 45s: the old watchdog fired while
+                             ' HttpText was still retrying a slow official host, and
+                             ' cancellation looked exactly like "no builds available".
+                             Using cts As New CancellationTokenSource(TimeSpan.FromSeconds(120))
+                                 builds = loader.GetLoaderBuilds(k, mc, cts.Token)
+                             End Using
+                         Catch ex As OperationCanceledException
+                             failure = "查询超时（120 秒无响应）"
+                         Catch ex As Exception
+                             failure = ex.Message
+                         End Try
+                         RunOnUi(Sub()
+                                     ' A newer Minecraft version has been picked: discard.
+                                     If Not String.Equals(_loaderFetchedFor, mc, StringComparison.Ordinal) Then Return
+                                     _loaderFetching.Remove(k)
+                                     If failure IsNot Nothing Then
+                                         _loaderErrors(k) = failure
+                                         SetLoaderState(k, "查询失败")
+                                         AppendDownloadLog("[加载器] " & k.ToString() & " 查询异常：" & failure)
+                                         Return
+                                     End If
+                                     If builds Is Nothing Then builds = New List(Of LoaderBuild)()
+                                     _loaderBuilds(k) = builds
+                                     If builds.Count = 0 Then
+                                         SetLoaderState(k, "没有可用版本")
+                                         AppendDownloadLog("[加载器] " & k.ToString() & " " & mc & " -> 0 个构建")
+                                     Else
+                                         SetLoaderState(k, builds.Count & " 个版本可选")
+                                         AppendDownloadLog("[加载器] " & k.ToString() & " " & mc & " -> " & builds.Count & " 个构建")
+                                         ' If the user opened this row while we were still fetching, fill it now.
+                                         If _loaderRowKind = k Then FillLoaderDrawer(k, builds)
+                                     End If
+                                 End Sub)
+                     End Sub)
+        End Sub
+
+        ''' <summary>The inline drawer container for a loader kind.</summary>
+        Private Function LoaderDrawer(kind As LoaderKind) As Border
+            Select Case kind
+                Case LoaderKind.Forge : Return LoaderDrawerForge
+                Case LoaderKind.NeoForge : Return LoaderDrawerNeoForge
+                Case LoaderKind.Fabric : Return LoaderDrawerFabric
+                Case LoaderKind.Quilt : Return LoaderDrawerQuilt
+                Case LoaderKind.OptiFine : Return LoaderDrawerOptiFine
+                Case LoaderKind.LiteLoader : Return LoaderDrawerLiteLoader
+                Case Else : Return Nothing
+            End Select
+        End Function
+
+        Private Function LoaderDrawerList(kind As LoaderKind) As StackPanel
+            Select Case kind
+                Case LoaderKind.Forge : Return LoaderDrawerListForge
+                Case LoaderKind.NeoForge : Return LoaderDrawerListNeoForge
+                Case LoaderKind.Fabric : Return LoaderDrawerListFabric
+                Case LoaderKind.Quilt : Return LoaderDrawerListQuilt
+                Case LoaderKind.OptiFine : Return LoaderDrawerListOptiFine
+                Case LoaderKind.LiteLoader : Return LoaderDrawerListLiteLoader
+                Case Else : Return Nothing
+            End Select
+        End Function
+
+        ''' <summary>
+        ''' Fill a row's inline version drawer with one clickable button per build.
+        ''' First entry is highlighted as the recommended (latest) one.
+        ''' </summary>
+        Private Sub FillLoaderDrawer(kind As LoaderKind, builds As List(Of LoaderBuild))
+            Dim host = LoaderDrawerList(kind)
+            If host Is Nothing Then Return
+            host.Children.Clear()
+            If builds Is Nothing Then Return
+            For i = 0 To builds.Count - 1
+                Dim b = builds(i)
+                Dim btn As New Button With {
+                    .Style = TryCast(FindResource("PclLoaderRow"), Style),
+                    .Margin = New Thickness(0, 0, 0, 6),
+                    .Content = BuildLoaderVersionRow(b, i = 0)
+                }
+                btn.Tag = If(i = 0, "on", "")
+                Dim picked = b
+                AddHandler btn.Click, Sub(s, e) SelectLoaderBuild(picked)
+                host.Children.Add(btn)
+            Next
+        End Sub
+
+        ''' <summary>Visual content of one row inside the version drawer.</summary>
+        Private Function BuildLoaderVersionRow(b As LoaderBuild, isFirst As Boolean) As UIElement
+            Dim panel As New StackPanel With {.Orientation = Orientation.Horizontal}
+            Dim ver As New TextBlock With {
+                .Text = b.LoaderVersion,
+                .FontSize = 13,
+                .FontWeight = FontWeights.Bold,
+                .VerticalAlignment = VerticalAlignment.Center,
+                .Foreground = TryCast(FindResource("TextPrimaryBrush"), System.Windows.Media.Brush)
+            }
+            Dim tag As New TextBlock With {
+                .Text = If(isFirst, "  最新版", ""),
+                .FontSize = 11,
+                .Margin = New Thickness(10, 0, 0, 0),
+                .VerticalAlignment = VerticalAlignment.Center,
+                .Foreground = TryCast(FindResource("AccentBrush"), System.Windows.Media.Brush)
+            }
+            panel.Children.Add(ver)
+            panel.Children.Add(tag)
+            Return panel
+        End Function
+
+        ''' <summary>
+        ''' A build was clicked inside an inline drawer: remember it, update the
+        ''' row text and the footer, and close every drawer.
+        ''
+        ''' Only one loader can be installed on an instance (LoaderInstaller.Install
+        ''' takes one LoaderBuild), so selecting one makes the other five read
+        ''' "与 X 不兼容" the way PCL2 shows it. Clicking another row still opens its
+        ''' drawer and picking from it swaps the selection.
+        ''' </summary>
+        Private Sub SelectLoaderBuild(build As LoaderBuild)
+            If build Is Nothing Then Return
+            _loaderPickedBuild = build
+            _loaderRowKind = build.Kind
+            For Each k In {LoaderKind.Forge, LoaderKind.NeoForge, LoaderKind.Fabric,
+                           LoaderKind.Quilt, LoaderKind.OptiFine, LoaderKind.LiteLoader}
+                Dim d = LoaderDrawer(k)
+                If d IsNot Nothing Then d.Visibility = Visibility.Collapsed
+                Dim row = LoaderRowButton(k)
+                If row IsNot Nothing Then row.Tag = If(k = build.Kind, "on", "")
+                If k = build.Kind Then
+                    SetLoaderState(k, build.LoaderVersion)
+                Else
+                    SetLoaderState(k, "与 " & build.Kind.ToString() & " 不兼容")
+                End If
+            Next
+            UpdateLoaderSelText()
+            TxtLoaderStatus.Text = "已选择 " & build.Kind.ToString() & " " & build.LoaderVersion &
+                                   "。点「开始下载」一次装好原版 + 加载器。"
+        End Sub
+
+        Private Function LoaderRowButton(kind As LoaderKind) As Button
+            Select Case kind
+                Case LoaderKind.Forge : Return BtnLoaderRowForge
+                Case LoaderKind.NeoForge : Return BtnLoaderRowNeoForge
+                Case LoaderKind.Fabric : Return BtnLoaderRowFabric
+                Case LoaderKind.Quilt : Return BtnLoaderRowQuilt
+                Case LoaderKind.OptiFine : Return BtnLoaderRowOptiFine
+                Case LoaderKind.LiteLoader : Return BtnLoaderRowLiteLoader
+                Case Else : Return Nothing
+            End Select
+        End Function
 
         Private Sub WireLoaderRows()
             AddHandler BtnLoaderRowForge.Click, Sub(s, e) OnLoaderRowClick(LoaderKind.Forge)
@@ -3414,10 +3849,21 @@ Namespace Lodestone.UI
             Dim lit As Integer
             Dim label As String
             Dim t = If(text, "")
-            If t.StartsWith("已安装") OrElse t.StartsWith("就绪") OrElse t.Contains("个版本可选") Then
-                tone = "SuccessBrush" : lit = 3 : label = "就绪"
+            ' A picked build shows just its version (e.g. "66.0.2"), so the old
+            ' checks would classify it as "可添加" and dim the row even though it
+            ' is the active selection. Any other non-empty state is a selected build.
+            Dim looksLikeVersion = t.Length > 0 AndAlso
+                                   t <> "可以添加" AndAlso t <> "没有可用版本" AndAlso
+                                   Not t.Contains("获取中") AndAlso Not t.Contains("失败") AndAlso
+                                   Not t.Contains("个版本可选") AndAlso Not t.StartsWith("已安装") AndAlso
+                                   Not t.StartsWith("就绪")
+            If t.StartsWith("已安装") OrElse t.StartsWith("就绪") OrElse t.Contains("个版本可选") OrElse looksLikeVersion Then
+                tone = "SuccessBrush" : lit = 3 : label = If(looksLikeVersion, "已选", "就绪")
             ElseIf t.Contains("获取中") Then
                 tone = "InfoBrush" : lit = 2 : label = "获取中"
+            ElseIf t.Contains("不兼容") Then
+                ' Compatible-locking, not an error: grey, no bars.
+                tone = "NeutralBrush" : lit = 0 : label = "不可用"
             ElseIf t.Contains("失败") OrElse t.Contains("没有可用") Then
                 tone = "DangerBrush" : lit = 1 : label = "失败"
             Else
@@ -3471,26 +3917,36 @@ Namespace Lodestone.UI
         Private Sub ResetLoaderStates()
             _loaderPickedBuild = Nothing
             _loaderRowKind = LoaderKind.Vanilla
+            _loaderFetchedFor = ""
+            _loaderBuilds.Clear()
+            _loaderErrors.Clear()
+            _loaderFetching.Clear()
             If PanelLoaderBuilds IsNot Nothing Then PanelLoaderBuilds.Visibility = Visibility.Collapsed
             If LoaderBuildCombo IsNot Nothing Then LoaderBuildCombo.ItemsSource = Nothing
             For Each k In {LoaderKind.Forge, LoaderKind.NeoForge, LoaderKind.Fabric,
                            LoaderKind.Quilt, LoaderKind.OptiFine, LoaderKind.LiteLoader}
+                Dim d = LoaderDrawer(k)
+                If d IsNot Nothing Then d.Visibility = Visibility.Collapsed
+                Dim row = LoaderRowButton(k)
+                If row IsNot Nothing Then row.Tag = ""
                 SetLoaderState(k, "可以添加")
             Next
         End Sub
 
         ''' <summary>
-        ''' A loader row was clicked: query its builds for the current Minecraft
-        ''' version, show 获取中…… while that runs, then open the version picker.
+        ''' A loader row was clicked: open that row's inline version drawer. If the
+        ''' per-loader list has not arrived yet, ask for it (the six lists are
+        ''' normally fetched automatically once a Minecraft version is picked).
         '''
-        ''' Clicking the same row again closes the picker instead of re-querying.
+        ''' Clicking the same row again closes the drawer.
         ''' </summary>
         Private Sub OnLoaderRowClick(kind As LoaderKind)
             If _busy Then Return
 
-            If _loaderRowKind = kind AndAlso PanelLoaderBuilds.Visibility = Visibility.Visible Then
-                PanelLoaderBuilds.Visibility = Visibility.Collapsed
-                _loaderRowKind = LoaderKind.Vanilla
+            Dim drawer = LoaderDrawer(kind)
+            If drawer IsNot Nothing AndAlso drawer.Visibility = Visibility.Visible Then
+                drawer.Visibility = Visibility.Collapsed
+                If _loaderRowKind = kind Then _loaderRowKind = LoaderKind.Vanilla
                 Return
             End If
 
@@ -3508,58 +3964,50 @@ Namespace Lodestone.UI
                 Return
             End If
 
-            _loaderQueryToken += 1
-            Dim myToken = _loaderQueryToken
+            For Each k In {LoaderKind.Forge, LoaderKind.NeoForge, LoaderKind.Fabric,
+                           LoaderKind.Quilt, LoaderKind.OptiFine, LoaderKind.LiteLoader}
+                Dim other = LoaderDrawer(k)
+                If other IsNot Nothing Then other.Visibility = Visibility.Collapsed
+            Next
             _loaderRowKind = kind
+            TxtLoaderStatus.Text = "正在获取 " & kind.ToString() & " 可用版本…"
+
+            ' Data already there: open straight away.
+            If _loaderBuilds.ContainsKey(kind) Then
+                FillLoaderDrawer(kind, _loaderBuilds(kind))
+                SetLoaderState(kind, _loaderBuilds(kind).Count & " 个版本可选")
+                drawer.Visibility = Visibility.Visible
+                TxtLoaderStatus.Text = kind.ToString() & " 有 " & _loaderBuilds(kind).Count & " 个版本，点一个即可选中。"
+                Return
+            End If
+
+            ' Still in flight or not started: fetch this version's six lists.
+            If Not String.Equals(_loaderFetchedFor, mc, StringComparison.Ordinal) Then
+                FetchAllLoaderBuilds(mc)
+            End If
+            If Not _loaderFetching.Contains(kind) AndAlso Not _loaderBuilds.ContainsKey(kind) AndAlso
+               Not _loaderErrors.ContainsKey(kind) Then
+                FetchOneLoaderBuilds(kind, mc, New GameLayout(_config.GameRoot))
+            End If
+            ' Show the drawer at once with a placeholder, so the click visibly does
+            ' something while the request is still running. The reply fills it in.
+            FillLoaderDrawerWaiting(kind)
+            drawer.Visibility = Visibility.Visible
             SetLoaderState(kind, "获取中……")
-            PanelLoaderBuilds.Visibility = Visibility.Collapsed
-            LoaderBuildCombo.ItemsSource = Nothing
-            TxtLoaderStatus.Text = "正在查询 " & kind.ToString() & " 可用版本…"
+        End Sub
 
-            Dim loader As New LoaderInstaller(New GameLayout(_config.GameRoot))
-            Task.Run(Sub()
-                         Dim builds As List(Of LoaderBuild) = Nothing
-                         Dim failure As String = Nothing
-                         Try
-                             ' Watchdog: a hung HTTP request used to leave the row on
-                             ' "获取中……" forever with no way to recover. A query that
-                             ' takes this long is not going to answer.
-                             Using cts As New CancellationTokenSource(TimeSpan.FromSeconds(45))
-                                 builds = loader.GetLoaderBuilds(kind, mc, cts.Token)
-                             End Using
-                         Catch ex As OperationCanceledException
-                             failure = "查询超时（45 秒无响应），请检查网络后重试。"
-                         Catch ex As Exception
-                             failure = ex.Message
-                         End Try
-
-                         RunOnUi(Sub()
-                                     ' A newer row won the race: this reply is for a
-                                     ' row the user has already left behind.
-                                     If myToken <> _loaderQueryToken Then Return
-
-                                     If failure IsNot Nothing Then
-                                         SetLoaderState(kind, "查询失败")
-                                         TxtLoaderStatus.Text = "查询 " & kind.ToString() & " 失败：" & failure
-                                         AppendDownloadLog("[加载器] " & kind.ToString() & " 查询异常：" & failure)
-                                         Return
-                                     End If
-                                     If builds Is Nothing OrElse builds.Count = 0 Then
-                                         SetLoaderState(kind, "没有可用版本")
-                                         TxtLoaderStatus.Text = kind.ToString() & " 没有适配 " & mc & " 的版本。"
-                                         AppendDownloadLog("[加载器] " & kind.ToString() & " " & mc & " -> 0 个构建")
-                                         Return
-                                     End If
-
-                                     LoaderBuildCombo.ItemsSource = builds
-                                     LoaderBuildCombo.SelectedIndex = 0
-                                     TxtLoaderBuildTitle.Text = kind.ToString() & " 版本（" & builds.Count & " 个可用）"
-                                     PanelLoaderBuilds.Visibility = Visibility.Visible
-                                     SetLoaderState(kind, builds.Count & " 个版本可选")
-                                     TxtLoaderStatus.Text = "已选中 " & kind.ToString() & "，可在上方选具体版本，然后点「开始下载」。"
-                                     AppendDownloadLog("[加载器] " & kind.ToString() & " " & mc & " -> " & builds.Count & " 个构建")
-                                 End Sub)
-                     End Sub)
+        ''' <summary>Placeholder inside a drawer whose build list is still loading.</summary>
+        Private Sub FillLoaderDrawerWaiting(kind As LoaderKind)
+            Dim host = LoaderDrawerList(kind)
+            If host Is Nothing Then Return
+            host.Children.Clear()
+            Dim wait As New TextBlock With {
+                .Text = "正在获取 " & kind.ToString() & " 的可用版本…",
+                .FontSize = 12,
+                .Margin = New Thickness(4, 6, 0, 6),
+                .Foreground = TryCast(FindResource("TextSecondaryBrush"), System.Windows.Media.Brush)
+            }
+            host.Children.Add(wait)
         End Sub
 
         ''' <summary>Confirm the highlighted build; the row then shows its version.</summary>
@@ -3569,21 +4017,27 @@ Namespace Lodestone.UI
                 TxtLoaderStatus.Text = "先在下拉框里选一个版本。"
                 Return
             End If
-            _loaderPickedBuild = build
-            _loaderRowKind = build.Kind
-            SetLoaderState(build.Kind, build.LoaderVersion)
-            PanelLoaderBuilds.Visibility = Visibility.Collapsed
-            UpdateLoaderSelText()
-            TxtLoaderStatus.Text = "已选择 " & build.Kind.ToString() & " " & build.LoaderVersion &
-                                   "。点「开始下载」一次装好原版 + 加载器。"
+            SelectLoaderBuild(build)
         End Sub
 
         Private Sub OnLoaderClearClick(sender As Object, e As RoutedEventArgs)
-            If _loaderRowKind <> LoaderKind.Vanilla Then SetLoaderState(_loaderRowKind, "可以添加")
+            ' Clear whichever loader the user picked (inline drawer or legacy combo).
+            If _loaderPickedBuild IsNot Nothing Then
+                SetLoaderState(_loaderPickedBuild.Kind, "可以添加")
+                Dim row = LoaderRowButton(_loaderPickedBuild.Kind)
+                If row IsNot Nothing Then row.Tag = ""
+            End If
             _loaderPickedBuild = Nothing
             _loaderRowKind = LoaderKind.Vanilla
             PanelLoaderBuilds.Visibility = Visibility.Collapsed
             LoaderBuildCombo.ItemsSource = Nothing
+            For Each k In {LoaderKind.Forge, LoaderKind.NeoForge, LoaderKind.Fabric,
+                           LoaderKind.Quilt, LoaderKind.OptiFine, LoaderKind.LiteLoader}
+                Dim row = LoaderRowButton(k)
+                If row IsNot Nothing Then row.Tag = ""
+                Dim d = LoaderDrawer(k)
+                If d IsNot Nothing Then d.Visibility = Visibility.Collapsed
+            Next
             UpdateLoaderSelText()
             TxtLoaderStatus.Text = "已清除加载器选择，将只安装原版。"
         End Sub
@@ -4435,7 +4889,11 @@ Namespace Lodestone.UI
         ''' </summary>
         Private Sub OnAuthlibLoginClick(sender As Object, e As RoutedEventArgs)
             Dim server = If(TxtAuthlibServer.Text, "").Trim()
-            Dim name = If(TxtPlayer.Text, "").Trim()
+            ' The account box is its own field now. It used to read TxtPlayer (the
+            ' offline player name, which lives on the Settings page), so there was
+            ' nowhere on this panel to type an email -- the visible form only had
+            ' server and password and the login silently used the offline name.
+            Dim name = If(TxtAuthlibAccount.Text, "").Trim()
             Dim password = If(TxtAuthlibPassword.Password, "")
             Dim picked = TryCast(ComboAuthlibProfile.SelectedItem, AuthlibProfile)
             Dim wantedName = If(picked Is Nothing, "", picked.UserName)
@@ -4445,11 +4903,13 @@ Namespace Lodestone.UI
                 Return
             End If
             If name.Length = 0 Then
-                TxtAuthlibStatus.Text = "请先在上方「玩家名」里填账号邮箱或名字。"
+                TxtAuthlibStatus.Text = "请填写账号（邮箱）。"
+                TxtAuthlibAccount.Focus()
                 Return
             End If
             If password.Length = 0 Then
                 TxtAuthlibStatus.Text = "请填写密码。"
+                TxtAuthlibPassword.Focus()
                 Return
             End If
 
@@ -4494,9 +4954,12 @@ Namespace Lodestone.UI
                                          _authlibServer = AuthlibAuth.NormalizeServer(server)
                                          _authlibClientToken = If(res.ClientToken, "")
                                          _msRefreshToken = ""
+                                         ' Opt-in password memory: the checkbox defaults on, and
+                                         ' the password rides inside the DPAPI account blob.
+                                         Dim rememberedPw = If(ChkRememberPassword.IsChecked.GetValueOrDefault(True), password, "")
                                          TxtAuthlibPassword.Password = ""
                                          PanelDeviceCode.Visibility = Visibility.Collapsed
-                                         RememberSession(AccountKind.AuthlibInjector, session, "", _authlibServer)
+                                         RememberSession(AccountKind.AuthlibInjector, session, "", _authlibServer, rememberedPw)
 
                                          If needsChoice Then
                                              ShowProfilePicker(res.AvailableProfiles, res.UserName)
@@ -4612,11 +5075,19 @@ Namespace Lodestone.UI
         End Sub
 
         ''' <summary>
-        ''' Explains the drop target instead of opening a file dialog: the drop
-        ''' itself is the feature, and a picker would contradict the hint.
+        ''' Opens a file picker for a token JSON and imports it through the same
+        ''' path as a dropped file. Before this the button only printed "drag a
+        ''' file here" — there was no way to open anything, which made the
+        ''' feature look broken on a desktop that does not drag files.
         ''' </summary>
         Private Sub OnAuthlibDropHintClick(sender As Object, e As RoutedEventArgs)
-            TxtAuthlibStatus.Text = "把令牌 JSON 文件直接拖到窗口任意位置即可。"
+            Dim dlg As New Microsoft.Win32.OpenFileDialog()
+            dlg.Title = "选择令牌 JSON 文件"
+            dlg.Filter = "令牌 JSON (*.json)|*.json|所有文件 (*.*)|*.*"
+            dlg.CheckFileExists = True
+            dlg.Multiselect = False
+            If dlg.ShowDialog(Me) <> True Then Return
+            ImportAuthlibTokenFile(dlg.FileName)
         End Sub
 
         Private Sub OnWindowDragOver(sender As Object, e As DragEventArgs)
@@ -4640,9 +5111,17 @@ Namespace Lodestone.UI
 
             Dim paths = TryCast(e.Data.GetData(DataFormats.FileDrop), String())
             If paths Is Nothing OrElse paths.Length = 0 Then Return
-            ' Not named 'path': VB is case-insensitive, so a local spelled path
-            ' shadows the Path class and Path.GetFileName stops resolving (BC30456).
-            Dim droppedPath = paths(0)
+            ImportAuthlibTokenFile(paths(0))
+        End Sub
+
+        ''' <summary>
+        ''' Imports an authlib token JSON: either an authlib response
+        ''' ({accessToken, selectedProfile:{name,id}}) or a launcher export with
+        ''' the same fields nested one level down. Both shapes carry everything
+        ''' needed to build a session without a password. Shared by the file
+        ''' picker and the window drop handler.
+        ''' </summary>
+        Private Sub ImportAuthlibTokenFile(droppedPath As String)
             If Not File.Exists(droppedPath) Then Return
 
             Try

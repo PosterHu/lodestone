@@ -25,6 +25,12 @@ Namespace Accounts
         Public Property Server As String = ""
         Public Property AccessToken As String = ""
         Public Property RefreshToken As String = ""
+        ''' <summary>
+        ''' Password for an authlib skin-site account, when the user asked us to
+        ''' remember it. Stored inside the same DPAPI-protected blob as the tokens,
+        ''' so it is protected exactly like they are. Empty for every other kind.
+        ''' </summary>
+        Public Property Password As String = ""
         ''' <summary>ISO-8601 UTC timestamp; empty when the token has no expiry.</summary>
         Public Property ExpiresAt As String = ""
         Public Property ExpiresAtUnix As Long = 0
@@ -197,6 +203,7 @@ Namespace Accounts
             a.Server = JsonAccess.StrPath(node, "server")
             a.AccessToken = JsonAccess.StrPath(node, "accessToken")
             a.RefreshToken = JsonAccess.StrPath(node, "refreshToken")
+            a.Password = JsonAccess.StrPath(node, "password")
             a.ExpiresAt = JsonAccess.StrPath(node, "expiresAt")
             a.ExpiresAtUnix = CLng(JsonAccess.Num(JsonAccess.Path(node, "expiresAtUnix"), 0))
             a.LastUsedUnix = CLng(JsonAccess.Num(JsonAccess.Path(node, "lastUsedUnix"), 0))
@@ -225,6 +232,7 @@ Namespace Accounts
                     d("server") = If(a.Server, "")
                     d("accessToken") = If(a.AccessToken, "")
                     d("refreshToken") = If(a.RefreshToken, "")
+                    d("password") = If(a.Password, "")
                     d("expiresAt") = If(a.ExpiresAt, "")
                     d("expiresAtUnix") = a.ExpiresAtUnix
                     d("lastUsedUnix") = a.LastUsedUnix
@@ -273,6 +281,9 @@ Namespace Accounts
                 existing.UserType = account.UserType
                 existing.AccessToken = account.AccessToken
                 If Not String.IsNullOrEmpty(account.RefreshToken) Then existing.RefreshToken = account.RefreshToken
+                ' Empty means "the user chose not to remember it": drop any password
+                ' saved by an earlier login rather than silently keeping it.
+                existing.Password = If(account.Password, "")
                 existing.ExpiresAt = account.ExpiresAt
                 existing.ExpiresAtUnix = account.ExpiresAtUnix
                 existing.LastUsedUnix = account.LastUsedUnix

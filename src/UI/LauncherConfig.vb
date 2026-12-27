@@ -122,7 +122,18 @@ Namespace Lodestone.UI
             Return JsonAccess.Bool(found)
         End Function
 
-        Public Sub Save()
+        ''' <summary>Why the last Save() failed, or "" when it succeeded.</summary>
+        Public Property LastSaveError As String = ""
+
+        ''' <summary>
+        ''' Persist the config. Returns False and fills LastSaveError when the file
+        ''' could not be written. It used to swallow the exception and return
+        ''' nothing, so the settings page reported "设置已保存" even when the write
+        ''' failed -- the user then wondered why their new game directory was gone
+        ''' after a restart.
+        ''' </summary>
+        Public Function Save() As Boolean
+            LastSaveError = ""
             Try
                 If Not Directory.Exists(ConfigDir) Then Directory.CreateDirectory(ConfigDir)
                 Dim node As New Dictionary(Of String, Object)()
@@ -143,10 +154,12 @@ Namespace Lodestone.UI
                 node("clientId") = If(ClientId, "").Trim()
                 ' Serialize lives on JsonAccess, not Json.
                 File.WriteAllText(ConfigPath, JsonAccess.Serialize(node, True), New System.Text.UTF8Encoding(False))
-            Catch
-                ' Saving is best effort. Losing a preference is not worth a dialog.
+                Return True
+            Catch ex As Exception
+                LastSaveError = ex.Message
+                Return False
             End Try
-        End Sub
+        End Function
 
         ''' <summary>
         ''' Default game directory: %APPDATA%\.lodestone. Chosen over a folder next

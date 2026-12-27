@@ -182,15 +182,67 @@ Namespace Installer
                     Return GetForgeBuilds(mcVersion, cancellation)
                 Case LoaderKind.NeoForge
                     Return GetNeoForgeBuilds(mcVersion, cancellation)
+                Case LoaderKind.OptiFine
+                    Return GetOptiFineBuilds(mcVersion, cancellation)
+                Case LoaderKind.LiteLoader
+                    Return GetLiteLoaderBuilds(mcVersion, cancellation)
                 Case Else
                     Return New List(Of LoaderBuild)
             End Select
         End Function
 
+        ''' <summary>
+        ''' OptiFine builds for one Minecraft version, mapped onto the common
+        ''' LoaderBuild so the download page can list them beside the others.
+        ''' The original OptiFineBuild is looked up again at install time by
+        ''' Patch (the LoaderVersion here), so no fields are lost.
+        ''' </summary>
+        Private Function GetOptiFineBuilds(mcVersion As String, cancellation As CancellationToken) As List(Of LoaderBuild)
+            Dim result As New List(Of LoaderBuild)()
+            Try
+                Dim ofi As New OptiFineInstaller(_layout, _downloader, _java)
+                For Each b In ofi.GetBuildsFor(mcVersion, cancellation)
+                    result.Add(New LoaderBuild With {
+                        .Kind = LoaderKind.OptiFine,
+                        .MinecraftVersion = b.MinecraftVersion,
+                        .LoaderVersion = b.Patch,
+                        .Branch = If(b.IsPreview, "preview", "release"),
+                        .IsRecommended = Not b.IsPreview
+                    })
+                Next
+            Catch
+            End Try
+            Return result
+        End Function
+
+        ''' <summary>LiteLoader builds for one Minecraft version.</summary>
+        Private Function GetLiteLoaderBuilds(mcVersion As String, cancellation As CancellationToken) As List(Of LoaderBuild)
+            Dim result As New List(Of LoaderBuild)()
+            Try
+                Dim ll As New LiteLoaderInstaller(_layout)
+                For Each b In ll.GetBuildsFor(mcVersion, cancellation)
+                    result.Add(New LoaderBuild With {
+                        .Kind = LoaderKind.LiteLoader,
+                        .MinecraftVersion = b.MinecraftVersion,
+                        .LoaderVersion = b.LoaderVersion,
+                        .Branch = If(b.IsSnapshot, "snapshot", "release"),
+                        .ReleaseTime = b.ReleaseTime
+                    })
+                Next
+            Catch
+            End Try
+            Return result
+        End Function
+
         Private Function GetFabricBuilds(mcVersion As String, cancellation As CancellationToken) As List(Of LoaderBuild)
             Dim list As New List(Of LoaderBuild)
-            Dim text = HttpText.TryGet({FabricMeta & "/v2/versions/loader/" & mcVersion,
-                                        FabricMirror & "/v2/versions/loader/" & mcVersion}, cancellation)
+            ' Mirror FIRST. Measured on 2026-12-27: the official meta.fabricmc.net
+            ' responded in 110s while bmclapi's fabric-meta took 1.3s for the same
+            ' list. With the official host first, HttpText spent 3x60s retries there;
+            ' the page's 45s watchdog then cancelled the whole query and Fabric showed
+            ' up empty even though it had hundreds of builds. Fall back to official.
+            Dim text = HttpText.TryGet({FabricMirror & "/v2/versions/loader/" & mcVersion,
+                                        FabricMeta & "/v2/versions/loader/" & mcVersion}, cancellation)
             If String.IsNullOrEmpty(text) Then Return list
 
             Dim arr = JsonAccess.Arr(Json.Parse(text))
@@ -485,6 +537,10 @@ Namespace Installer
                         "quilt-loader-" & build.LoaderVersion & "-" & build.MinecraftVersion)
                 Case LoaderKind.Forge, LoaderKind.NeoForge
                     Return InstallForgelike(build, cancellation, onProgress)
+                Case LoaderKind.OptiFine
+                    Return InstallOptiFine(build, cancellation, onProgress)
+                Case LoaderKind.LiteLoader
+                    Return InstallLiteLoader(build, cancellation, onProgress)
                 Case Else
                     Dim unsupported As New LoaderInstallReport With {
                         .Kind = build.Kind,
@@ -495,6 +551,67 @@ Namespace Installer
                     }
                     Return unsupported
             End Select
+        End Function
+
+        ''' <summary>
+        ''' Run the OptiFine installer for a LoaderBuild listed on the download
+        ''' page. Previously the page's row for OptiFine was dead: GetLoaderBuilds
+        ''' returned an empty list (no such kind) and Install's Else branch said
+        ''' "尚未实现", even though OptiFineInstaller existed. Re-look the build up
+        ''' by Patch so the modern/legacy decision uses the real OptiFineBuild.
+        ''' </summary>
+        Private Function InstallOptiFine(build As LoaderBuild, cancellation As CancellationToken,
+                                         onProgress As Action(Of Double, String)) As LoaderInstallReport
+            Dim ofi As New OptiFineInstaller(_layout, _downloader, _java)
+            Dim matches = ofi.GetBuildsFor(build.MinecraftVersion, cancellation)
+            Dim match As OptiFineBuild = Nothing
+            For Each b In matches
+                If String.Equals(b.Patch, build.LoaderVersion, StringComparison.OrdinalIgnoreCase) Then
+                    match = b
+                    Exit For
+                End If
+            Next
+            If match Is Nothing Then
+                Return New LoaderInstallReport With {
+                    .Kind = LoaderKind.OptiFine,
+                    .MinecraftVersion = build.MinecraftVersion,
+                    .LoaderVersion = build.LoaderVersion,
+                    .Success = False,
+                    .Message = "找不到 OptiFine " & build.LoaderVersion & " 的下载项（列表可能已更新）。"
+                }
+            End If
+            Return ofi.Install(match, cancellation, onProgress)
+        End Function
+
+        ''' <summary>
+        ''' Install a LiteLoader build listed on the download page through the
+        ''' existing JSON-overlay installer. Same gap as OptiFine: the row existed
+        ''' but GetLoaderBuilds and Install never knew the kind.
+        ''' </summary>
+        Private Function InstallLiteLoader(build As LoaderBuild, cancellation As CancellationToken,
+                                           onProgress As Action(Of Double, String)) As LoaderInstallReport
+            Dim ll As New LiteLoaderInstaller(_layout)
+            Dim matches = ll.GetBuildsFor(build.MinecraftVersion, cancellation)
+            Dim match As LiteLoaderBuild = Nothing
+            For Each b In matches
+                If String.Equals(b.LoaderVersion, build.LoaderVersion, StringComparison.OrdinalIgnoreCase) Then
+                    match = b
+                    Exit For
+                End If
+            Next
+            If match Is Nothing Then
+                Return New LoaderInstallReport With {
+                    .Kind = LoaderKind.LiteLoader,
+                    .MinecraftVersion = build.MinecraftVersion,
+                    .LoaderVersion = build.LoaderVersion,
+                    .Success = False,
+                    .Message = "找不到 LiteLoader " & build.LoaderVersion & " 的下载项（列表可能已更新）。"
+                }
+            End If
+            Emit(onProgress, 0.2, "安装 LiteLoader " & match.LoaderVersion)
+            Dim report = ll.Install(match)
+            Emit(onProgress, 1.0, If(report.Success, "LiteLoader 安装完成", report.Message))
+            Return report
         End Function
 
         ''' <summary>Install as a weighted task step.</summary>

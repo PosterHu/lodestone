@@ -84,11 +84,17 @@ Namespace Downloads
             If urls Is Nothing Then Return ""
             For Each url In urls
                 If String.IsNullOrWhiteSpace(url) Then Continue For
-                If cancellation.IsCancellationRequested Then Return ""
                 For attempt As Integer = 1 To Math.Max(1, AttemptsPerUrl)
-                    If cancellation.IsCancellationRequested Then Return ""
+                    ' Cancellation is NOT the same as "this host has nothing".
+                    ' Before this change, aborting via the token made the request
+                    ' throw, TryGetOne swallowed it and returned "", and callers
+                    ' reported "没有可用版本" for what was actually a timeout. The
+                    ' loader page watchdog cancels at 45s, so a slow host looked
+                    ' like a Minecraft version with zero builds.
+                    If cancellation.IsCancellationRequested Then Throw New OperationCanceledException(cancellation)
                     Dim body = TryGetOne(url, cancellation)
                     If Not String.IsNullOrEmpty(body) Then Return body
+                    If cancellation.IsCancellationRequested Then Throw New OperationCanceledException(cancellation)
                     If attempt < AttemptsPerUrl Then Thread.Sleep(250 * attempt)
                 Next
             Next
