@@ -3723,7 +3723,12 @@ Namespace Lodestone.UI
                                  If r Is Nothing OrElse Not r.Success Then
                                      Dim why = If(r Is Nothing, "未知原因", r.Message)
                                      FinishWork("加载器安装失败：" & why)
-                                     RunOnUi(Sub() ShowToast("加载器安装失败：" & why, "err"))
+                                     RunOnUi(Sub()
+                                                 If TxtLoaderStatus IsNot Nothing Then
+                                                     TxtLoaderStatus.Text = "加载器安装失败：" & why
+                                                 End If
+                                                 ShowToast("加载器安装失败：" & why, "err")
+                                             End Sub)
                                      Return
                                  End If
                                  If Not String.IsNullOrEmpty(r.VersionId) Then finalName = r.VersionId
@@ -3740,7 +3745,15 @@ Namespace Lodestone.UI
                              Dim done = "安装完成：" & finalName
                              If build Is Nothing Then done &= "（原版，未装加载器）"
                              FinishWork(done)
-                             RunOnUi(Sub() ShowToast(done, "ok"))
+                             ' Keep the inline loader status in step: it used to stay
+                             ' on "正在安装原版 ..." after a successful install, which
+                             ' reads as if the loader step never happened.
+                             RunOnUi(Sub()
+                                         If TxtLoaderStatus IsNot Nothing Then
+                                             TxtLoaderStatus.Text = done
+                                         End If
+                                         ShowToast(done, "ok")
+                                     End Sub)
                          Catch ex As OperationCanceledException
                              FinishWork("安装已取消。")
                          Catch ex As Exception

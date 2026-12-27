@@ -59,6 +59,21 @@ Namespace Launching
                 AddUnique(roots, seen, Path.Combine(mcRoot, "runtime"))
             End If
 
+            ' Portable layouts keep the runtime beside the executable (the tests
+            ' put it under the repo root, a shipped folder would have it next to
+            ' Lodestone.exe). Searching only mcRoot\runtime meant a game folder
+            ' other than the default could not see a Java that is plainly there,
+            ' which is enough to fail every loader install with "未找到可用的 Java".
+            Try
+                Dim here = Path.GetDirectoryName(Reflection.Assembly.GetExecutingAssembly().Location)
+                If Not String.IsNullOrWhiteSpace(here) Then
+                    AddUnique(roots, seen, Path.Combine(here, "runtime"))
+                    AddUnique(roots, seen, Path.Combine(here, "..", "runtime"))
+                    AddUnique(roots, seen, Path.Combine(here, "..", "..", "runtime"))
+                End If
+            Catch
+            End Try
+
             Return roots
         End Function
 

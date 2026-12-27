@@ -139,7 +139,21 @@ Namespace Installer
             If layout Is Nothing Then Throw New ArgumentNullException(NameOf(layout))
             _layout = layout
             _downloader = If(downloader, New Downloader(DownloadSourceRegistry.CreateDefault()))
-            _java = If(javaSelector, New JavaSelector())
+            ' A caller that does not pass a selector used to get a JavaSelector with
+            ' nothing registered in it. SelectRuntime then always returned Nothing,
+            ' so every loader install failed with "未找到可用的 Java，无法运行 X 安装器"
+            ' -- and the UI showed no reason because it swallowed the failed report.
+            ' Falling back to the same discovery the launch path uses keeps both
+            ' routes working without every call site having to remember to pass one.
+            If javaSelector IsNot Nothing Then
+                _java = javaSelector
+            Else
+                _java = New JavaSelector()
+                Try
+                    _java.RegisterRange(JavaLocator.Discover(layout.Root))
+                Catch
+                End Try
+            End If
         End Sub
 
         Public ReadOnly Property Layout As GameLayout

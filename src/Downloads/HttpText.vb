@@ -36,6 +36,14 @@ Namespace Downloads
                     Catch
                     End Try
                 End Try
+                ' .NET Framework defaults to 2 connections per host. With 8 worker
+                ' threads in Parallel.For that quietly serialised the downloads
+                ' back down to 2, so the batch downloader looked concurrent but
+                ' was not. Raise the ceiling to match MaxConcurrency (8).
+                Try
+                    ServicePointManager.DefaultConnectionLimit = 8
+                Catch
+                End Try
                 _applied = True
             End SyncLock
         End Sub

@@ -52,6 +52,7 @@ Module SmokeTest
         TestTasks()
         TestDownloads()
         TestDownloader()
+        TestDownloadConcurrency()
         TestCrash()
         TestAccounts()
         TestJava()
@@ -231,6 +232,115 @@ Module SmokeTest
         Dim normalDl As New Downloader(DownloadSourceRegistry.CreateDefault(), 1048576)
         Check("custom concurrency", normalDl.MaxConcurrency = 8)
         Check("resume enabled by default", normalDl.AllowResume)
+    End Sub
+
+    ''' <summary>
+    ''' The batch downloader advertises 8 workers. This checks it really runs
+    ''' that many transfers at once against a local server that holds each
+    ''' response for 250 ms, and that a caller setting a larger value cannot
+    ''' push it past the ceiling.
+    ''' </summary>
+    Sub TestDownloadConcurrency()
+        Console.WriteLine("[4b-2] Download concurrency")
+
+        Dim port As Integer = 18737
+        Dim listener As New System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, port)
+        listener.Start()
+        Dim stopFlag As Boolean = False
+        Dim acceptThread As New System.Threading.Thread(Sub()
+                                           While Not stopFlag
+                                               Try
+                                                   Dim client = listener.AcceptTcpClient()
+                                                   Dim th As New System.Threading.Thread(Sub() ServeSerial(client)) With {.IsBackground = True}
+                                                   th.Start()
+                                               Catch
+                                                   Exit While
+                                               End Try
+                                           End While
+                                       End Sub)
+        acceptThread.IsBackground = True
+        acceptThread.Start()
+
+        Try
+            For Each n In {8, 24}
+                Dim items As New List(Of DownloadItem)()
+                For i = 0 To n - 1
+                    Dim it As New DownloadItem("http://127.0.0.1:" & port & "/f" & i & ".bin",
+                                               IO.Path.Combine(_scratch, "conc" & n & "_" & i & ".bin"))
+                    it.SourceChainKey = "no-such-chain"
+                    it.SizeHint = 1024
+                    items.Add(it)
+                Next
+                _peakSerial = 0
+                Dim dl As New Downloader()
+                dl.MaxConcurrency = 8
+                Dim results = dl.DownloadBatch(items, System.Threading.CancellationToken.None)
+                Dim ok = 0
+                For Each r In results
+                    If r.Success Then ok += 1
+                Next
+                Check("batch n=" & n & " all succeed", ok = n, ok & "/" & n)
+                Check("batch n=" & n & " peak concurrency reaches 8", _peakSerial >= 8, "peak=" & _peakSerial)
+                Check("batch n=" & n & " never exceeds 8", _peakSerial <= 8, "peak=" & _peakSerial)
+            Next
+
+            ' A value above the ceiling is clamped.
+            Dim dl2 As New Downloader()
+            dl2.MaxConcurrency = 64
+            ' Effective concurrency is private; prove it through behaviour with 20 files.
+            Dim items2 As New List(Of DownloadItem)()
+            For i = 0 To 19
+                Dim it As New DownloadItem("http://127.0.0.1:" & port & "/g" & i & ".bin",
+                                           IO.Path.Combine(_scratch, "cap" & i & ".bin"))
+                it.SourceChainKey = "no-such-chain"
+                it.SizeHint = 1024
+                items2.Add(it)
+            Next
+            _peakSerial = 0
+            dl2.DownloadBatch(items2, System.Threading.CancellationToken.None)
+            Check("oversized setting is clamped to 8", _peakSerial <= 8, "peak=" & _peakSerial)
+        Finally
+            stopFlag = True
+            listener.Stop()
+        End Try
+    End Sub
+
+    Private _peakSerial As Integer = 0
+    Private _activeSerial As Integer = 0
+
+    ''' <summary>Local HTTP responder that holds the socket open briefly.</summary>
+    Private Sub ServeSerial(client As System.Net.Sockets.TcpClient)
+        Try
+            Using stream = client.GetStream()
+                Dim buf(2047) As Byte
+                Dim ignored = stream.Read(buf, 0, buf.Length)
+                Dim cur = System.Threading.Interlocked.Increment(_activeSerial)
+                Dim pk = System.Threading.Volatile.Read(_peakSerial)
+                While cur > pk AndAlso System.Threading.Interlocked.CompareExchange(_peakSerial, cur, pk) <> pk
+                    pk = System.Threading.Volatile.Read(_peakSerial)
+                End While
+                Try
+                    System.Threading.Thread.Sleep(250)
+                    Dim body(1023) As Byte
+                    Dim hdr = "HTTP/1.1 200 OK" & Convert.ToChar(13) & Convert.ToChar(10) &
+                              "Content-Length: 1024" & Convert.ToChar(13) & Convert.ToChar(10) &
+                              "Connection: close" & Convert.ToChar(13) & Convert.ToChar(10) &
+                              Convert.ToChar(13) & Convert.ToChar(10)
+                    Dim hb = System.Text.Encoding.ASCII.GetBytes(hdr)
+                    stream.Write(hb, 0, hb.Length)
+                    stream.Write(body, 0, body.Length)
+                    stream.Flush()
+                Finally
+                    System.Threading.Interlocked.Decrement(_activeSerial)
+                End Try
+            End Using
+        Catch
+        Finally
+            Try
+                client.Close()
+            Catch
+            End Try
+        End Try
     End Sub
 
     Sub TestCrash()

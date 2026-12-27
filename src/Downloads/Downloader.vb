@@ -116,9 +116,59 @@ Namespace Downloads
         Public Property AllowResume As Boolean = True
         Public Property TimeoutMs As Integer = 30000
 
+        ''' <summary>The hard ceiling for concurrent file transfers, per the spec.</summary>
+        Public Const MaxAllowedConcurrency As Integer = 8
+
+        Private ReadOnly _gate As SemaphoreSlim
+
+        ' Observability for tests: peak number of transfers that were actually
+        ' running at the same moment. Not used for control flow.
+        Private Shared _activeTransfers As Integer = 0
+        Private Shared _peakTransfers As Integer = 0
+
+        ''' <summary>Highest simultaneous transfer count seen in this process.</summary>
+        Public Shared ReadOnly Property PeakConcurrentTransfers As Integer
+            Get
+                Return Threading.Volatile.Read(_peakTransfers)
+            End Get
+        End Property
+
+        ''' <summary>Resets the peak counter (tests only).</summary>
+        Public Shared Sub ResetPeakConcurrency()
+            Threading.Interlocked.Exchange(_peakTransfers, 0)
+        End Sub
+
         Public Sub New(Optional registry As DownloadSourceRegistry = Nothing, Optional speedLimitBytesPerSecond As Long = 0)
             _registry = If(registry, DownloadSourceRegistry.CreateDefault())
             _limiter = New SpeedLimiter(speedLimitBytesPerSecond)
+            _gate = New SemaphoreSlim(EffectiveConcurrency, EffectiveConcurrency)
+        End Sub
+
+        ''' <summary>
+        ''' Clamp MaxConcurrency into 1..8. The UI exposes the value as a setting,
+        ''' and an unbounded value would let a batch open dozens of sockets at once.
+        ''' </summary>
+        Private ReadOnly Property EffectiveConcurrency As Integer
+            Get
+                Dim n = MaxConcurrency
+                If n < 1 Then n = 1
+                If n > MaxAllowedConcurrency Then n = MaxAllowedConcurrency
+                Return n
+            End Get
+        End Property
+
+        ''' <summary>Marks entry/exit of one transfer for the peak counter.</summary>
+        Private Shared Sub EnterTransfer()
+            Dim now = Threading.Interlocked.Increment(_activeTransfers)
+            Dim observed As Integer
+            Do
+                observed = Threading.Volatile.Read(_peakTransfers)
+                If now <= observed Then Exit Do
+            Loop While Threading.Interlocked.CompareExchange(_peakTransfers, now, observed) <> observed
+        End Sub
+
+        Private Shared Sub ExitTransfer()
+            Threading.Interlocked.Decrement(_activeTransfers)
         End Sub
 
         Public ReadOnly Property Registry As DownloadSourceRegistry
@@ -238,6 +288,23 @@ Namespace Downloads
         ''' <summary>Stream to disk with resume support. Returns final file length.</summary>
         Private Function FetchToFile(url As String, item As DownloadItem, cancellation As CancellationToken,
                                      progress As Action(Of Double, String), result As DownloadResult) As Long
+
+            ' Hard concurrency bound: even if several callers run Download() at
+            ' once, at most MaxConcurrency (<= 8) transfers are in flight. Without
+            ' this the setting only bounded Parallel.For in DownloadBatch, and a
+            ' direct concurrent caller could open unlimited sockets.
+            _gate.Wait(cancellation)
+            EnterTransfer()
+            Try
+                Return FetchToFileCore(url, item, cancellation, progress, result)
+            Finally
+                ExitTransfer()
+                _gate.Release()
+            End Try
+        End Function
+
+        Private Function FetchToFileCore(url As String, item As DownloadItem, cancellation As CancellationToken,
+                                         progress As Action(Of Double, String), result As DownloadResult) As Long
 
             ' Download into a sidecar and publish it only once it is complete.
             ' Writing straight to TargetPath leaves a truncated jar behind when
@@ -403,7 +470,7 @@ Namespace Downloads
             Next
             Dim gate As New Object()
 
-            Dim options As New Threading.Tasks.ParallelOptions With {.CancellationToken = cancellation, .MaxDegreeOfParallelism = Math.Max(1, MaxConcurrency)}
+            Dim options As New Threading.Tasks.ParallelOptions With {.CancellationToken = cancellation, .MaxDegreeOfParallelism = EffectiveConcurrency}
             Dim parallelResults As New List(Of DownloadResult)()
 
             Try
