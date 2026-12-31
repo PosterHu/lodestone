@@ -97,6 +97,9 @@ Namespace Lodestone.UI
         ' user actually clicks now.
         Private _modPickedVersion As ModVersion = Nothing
         Private _modDetailFor As String = ""
+        ' The project title of the mod whose detail is open; each version card
+        ' names it like PCL2 does ("[26.3] Fabric API 0.170.0+26.3").
+        Private _modDetailTitle As String = ""
 
         ' --- account page state --------------------------------------------------
         ' Sessions are persisted through AccountStore (DPAPI-encrypted), so a
@@ -212,10 +215,13 @@ Namespace Lodestone.UI
             AddHandler ExpanderApril.PreviewMouseLeftButtonUp, AddressOf OnDrawerHeaderClick
             AddHandler BtnModMore.Click, AddressOf OnModMoreClick
             AddHandler ModList.SelectionChanged, AddressOf OnModSelected
+            AddHandler PanelModDetail.SizeChanged, AddressOf OnModDetailSizeChanged
             AddHandler BtnModInstall.Click, AddressOf OnModInstallClick
             AddHandler BtnModDetailBack.Click, AddressOf OnModDetailBackClick
             AddHandler BtnModDetailOpenModrinth.Click, AddressOf OnModDetailOpenModrinthClick
             AddHandler BtnModDetailCopy.Click, AddressOf OnModDetailCopyClick
+            AddHandler BtnModDetailInstall.Click, AddressOf OnModDetailInstallClick
+            AddHandler BtnModDetailRetry.Click, AddressOf OnModDetailRetryClick
             AddHandler BtnPackBrowse.Click, AddressOf OnPackBrowseClick
             AddHandler BtnPackInstall.Click, AddressOf OnPackInstallClick
         AddHandler BtnExportPack.Click, AddressOf OnExportPackClick
@@ -3072,43 +3078,167 @@ Namespace Lodestone.UI
         Private Sub ShowModDetail(hit As ModSearchHit)
             If hit Is Nothing OrElse PanelModDetail Is Nothing Then Return
             _modDetailFor = hit.ProjectRef
+            _modDetailTitle = hit.Title
             _modPickedVersion = Nothing
+            _modDetailVersions = Nothing
+            _modDetailFilter = "全部"
+            _modExpandedGroups.Clear()
+            _modAutoOpenDone = False
+            _modFiltersExpanded = False
+            _modDetailBuiltFor = hit.ProjectRef
             ' PanelModDetail sits in the same grid cell as ModBrowseGrid: hide the
             ' browse grid, not just the ListBox, or both draw on top of each other.
             If ModBrowseGrid IsNot Nothing Then ModBrowseGrid.Visibility = Visibility.Collapsed
             PanelModDetail.Visibility = Visibility.Visible
+            ' Full-page detail like PCL2: the search box and its counters step aside.
+            If ModSearchHeader IsNot Nothing Then ModSearchHeader.Visibility = Visibility.Collapsed
+            TxtModDetailStatus.Text = ""
             TxtModDetailTitle.Text = hit.Title
             Dim author = If(String.IsNullOrWhiteSpace(hit.Author), "未知作者", hit.Author)
             TxtModDetailMeta.Text = author & " · 下载 " & FormatCount(hit.Downloads)
             TxtModDetailDesc.Text = hit.Description
             TxtModDetailHint.Text = ""
+            If BtnModDetailRetry IsNot Nothing Then BtnModDetailRetry.Visibility = Visibility.Collapsed
+            UpdateModDetailTarget()
             PanelModVersionGroups.Children.Clear()
+            If PanelModFilters IsNot Nothing Then PanelModFilters.Children.Clear()
             PanelModVersionGroups.Children.Add(New TextBlock With {
                 .Text = "正在获取版本列表…",
                 .FontSize = 12,
                 .Margin = New Thickness(4, 8, 0, 8),
-                .Foreground = TryCast(FindResource("TextSecondaryBrush"), System.Windows.Media.Brush)
+                .Tag = "TextSecondaryBrush"
             })
+            ApplyDetailDynamicResources(PanelModVersionGroups)
             TxtModStatus.Text = "正在读取 " & hit.Title & " 的版本…"
+            LoadModDetailVersions(hit)
+        End Sub
 
+        ''' <summary>
+        ''' Fetch every published version of the open mod in the background.
+        ''' A network/API failure is shown as a failure with a retry button; it is
+        ''' never rendered as "this mod has no versions".
+        ''' </summary>
+        Private Sub LoadModDetailVersions(hit As ModSearchHit)
+            If hit Is Nothing Then Return
             Dim slug = hit.ProjectRef
-            Dim token = _modVersionToken
             _modVersionToken += 1
             Dim myToken = _modVersionToken
+            If BtnModDetailRetry IsNot Nothing Then BtnModDetailRetry.Visibility = Visibility.Collapsed
+            _modDetailVersions = Nothing
+            PanelModVersionGroups.Children.Clear()
+            If PanelModFilters IsNot Nothing Then PanelModFilters.Children.Clear()
+            PanelModVersionGroups.Children.Add(New TextBlock With {
+                .Text = "正在获取版本列表…",
+                .FontSize = 12,
+                .Margin = New Thickness(4, 8, 0, 8),
+                .Tag = "TextSecondaryBrush"
+            })
+            ApplyDetailDynamicResources(PanelModVersionGroups)
+            TxtModDetailStatus.Text = "正在读取版本列表…"
+
             Task.Run(Sub()
                          Dim versions As List(Of ModVersion) = Nothing
+                         Dim errorMessage As String = ""
                          Try
                              Dim client As New ModrinthClient()
                              ' No game-version/loader filter here: the detail list
                              ' shows all releases grouped by MC version, like PCL2.
-                             versions = client.GetVersions(slug, "", "", CancellationToken.None)
-                         Catch
+                             versions = client.TryGetVersions(slug, "", "", CancellationToken.None)
+                         Catch ex As Exception
+                             errorMessage = ex.Message
                          End Try
                          RunOnUi(Sub()
                                      If myToken <> _modVersionToken OrElse _modDetailFor <> slug Then Return
-                                     PopulateModDetailVersions(versions)
+                                     If versions Is Nothing AndAlso errorMessage.Length = 0 Then errorMessage = "网络请求失败或返回内容无效。"
+                                     If versions Is Nothing Then
+                                         ShowModDetailVersionError(errorMessage)
+                                     Else
+                                         PopulateModDetailVersions(versions)
+                                     End If
                                  End Sub)
                      End Sub)
+        End Sub
+
+        Private Sub ShowModDetailVersionError(message As String)
+            PanelModFilters.Children.Clear()
+            PanelModVersionGroups.Children.Clear()
+            TxtModDetailStatus.Text = "版本列表加载失败：" & message
+            If BtnModDetailRetry IsNot Nothing Then BtnModDetailRetry.Visibility = Visibility.Visible
+            PanelModVersionGroups.Children.Add(New TextBlock With {
+                .Text = "读取版本列表失败，请点上方「重试加载」再试一次。",
+                .FontSize = 13,
+                .Margin = New Thickness(4, 8, 0, 8),
+                .TextWrapping = TextWrapping.Wrap,
+                .Tag = "TextSecondaryBrush"
+            })
+            ApplyDetailDynamicResources(PanelModVersionGroups)
+        End Sub
+
+        Private Sub OnModDetailRetryClick(sender As Object, e As RoutedEventArgs)
+            Dim hit = FindModDetailHit()
+            If hit Is Nothing Then Return
+            LoadModDetailVersions(hit)
+        End Sub
+
+        ''' <summary>
+        ''' The default window is 800x500. With the full description and all
+        ''' action buttons the version list had only one card row of room, so
+        ''' below ~600px of detail height the description collapses and the
+        ''' header/footer tighten up. Resizing taller brings it back.
+        ''' </summary>
+        Private Sub OnModDetailSizeChanged(sender As Object, e As SizeChangedEventArgs)
+            Dim compact = e.NewSize.Height < 600
+            If TxtModDetailDesc IsNot Nothing Then
+                TxtModDetailDesc.Visibility = If(compact, Visibility.Collapsed, Visibility.Visible)
+            End If
+            If ModDetailHeaderCard IsNot Nothing Then
+                ModDetailHeaderCard.Padding = If(compact, New Thickness(12, 8, 12, 8), New Thickness(14, 12, 14, 12))
+                ModDetailHeaderCard.Margin = If(compact, New Thickness(0, 0, 0, 6), New Thickness(0, 0, 0, 8))
+            End If
+            If ModDetailFilterBar IsNot Nothing Then
+                ModDetailFilterBar.Padding = If(compact, New Thickness(8, 4, 8, 4), New Thickness(10, 6, 10, 6))
+                ModDetailFilterBar.Margin = If(compact, New Thickness(0, 0, 0, 6), New Thickness(0, 0, 0, 8))
+            End If
+            If ModDetailFooterCard IsNot Nothing Then
+                ModDetailFooterCard.Padding = If(compact, New Thickness(12, 6, 12, 6), New Thickness(12, 8, 12, 8))
+            End If
+        End Sub
+
+        ''' <summary>The search hit whose detail page is open, even if the list
+        ''' selection was cleared on return.</summary>
+        Private Function FindModDetailHit() As ModSearchHit
+            Dim sel = TryCast(ModList.SelectedItem, ModSearchHit)
+            If sel IsNot Nothing AndAlso (String.IsNullOrEmpty(_modDetailFor) OrElse sel.ProjectRef = _modDetailFor) Then Return sel
+            If Not String.IsNullOrEmpty(_modDetailFor) Then
+                For Each h In _modHits
+                    If h IsNot Nothing AndAlso h.ProjectRef = _modDetailFor Then Return h
+                Next
+            End If
+            Return Nothing
+        End Function
+
+        ''' <summary>
+        ''' The API reply landed: cache it and draw the filter chips and groups.
+        ''' An empty list is still a real answer ("no versions"), shown as such.
+        ''' </summary>
+        Private Sub PopulateModDetailVersions(versions As List(Of ModVersion))
+            If versions Is Nothing Then versions = New List(Of ModVersion)()
+            _modDetailVersions = versions
+            If BtnModDetailRetry IsNot Nothing Then BtnModDetailRetry.Visibility = Visibility.Collapsed
+            If versions.Count = 0 Then
+                If PanelModFilters IsNot Nothing Then PanelModFilters.Children.Clear()
+                PanelModVersionGroups.Children.Clear()
+                TxtModStatus.Text = "这个模组没有可列出的版本。"
+                TxtModDetailStatus.Text = "这个模组在 Modrinth 上还没有发布版本。"
+                PanelModVersionGroups.Children.Add(New TextBlock With {
+                    .Text = "没有可列出的版本。",
+                    .FontSize = 12,
+                    .Margin = New Thickness(4, 8, 0, 8),
+                    .Tag = "TextSecondaryBrush"
+                })
+                Return
+            End If
+            RenderModDetailVersions()
         End Sub
 
         ''' <summary>
@@ -3153,30 +3283,195 @@ Namespace Lodestone.UI
             Return n.ToString()
         End Function
 
+        ' The version list shown in the detail drawer, plus the series-filter chip
+        ' and the set of groups currently expanded. Kept as fields so the filter
+        ' and the group toggles can redraw without refetching Modrinth.
+        Private _modDetailVersions As List(Of ModVersion) = Nothing
+        Private _modDetailFilter As String = "全部"
+        Private ReadOnly _modExpandedGroups As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+        Private _modDetailBuiltFor As String = ""
+        ' Whether the "open the newest group on first load" rule has already run
+        ' for this project, so collapsing every group afterwards stays collapsed.
+        Private _modAutoOpenDone As Boolean = False
+        Private _modFiltersExpanded As Boolean = False
+
         ''' <summary>
-        ''' Build the grouped version list for the detail panel: one collapsible
-        ''' section per Minecraft version (newest first), each holding one clickable
-        ''' row per mod release for that MC version.
+        ''' Split a Minecraft version label into its PCL2-style series: the first
+        ''' two numeric components (26.4.1 -&gt; 26.4, 1.21.4 -&gt; 1.21). Snapshots
+        ''' (26w14a) and anything unusual go into 快照版.
         ''' </summary>
-        Private Sub PopulateModDetailVersions(versions As List(Of ModVersion))
+        Private Shared Function ModSeriesOf(gameVersion As String) As String
+            If String.IsNullOrEmpty(gameVersion) Then Return "快照版"
+            Dim parts = gameVersion.Split("."c)
+            If parts.Length >= 2 AndAlso IsDigits(parts(0)) AndAlso IsDigits(parts(1)) Then
+                Return parts(0) & "." & parts(1)
+            End If
+            Return "快照版"
+        End Function
+
+        Private Shared Function IsDigits(s As String) As Boolean
+            If String.IsNullOrEmpty(s) Then Return False
+            For Each ch In s
+                If ch < "0"c OrElse ch > "9"c Then Return False
+            Next
+            Return True
+        End Function
+
+        ''' <summary>
+        ''' Rebuild the filter chips and the grouped version list from the cached
+        ''' versions, for the currently selected series (全部 by default).
+        ''' </summary>
+        Private Sub RenderModDetailVersions()
+            RenderModFilterChips()
+            RenderModVersionGroups()
+        End Sub
+
+        Private Sub RenderModFilterChips()
+            If PanelModFilters Is Nothing Then Return
+            PanelModFilters.Children.Clear()
+            Dim versions = _modDetailVersions
+            If versions Is Nothing Then Return
+
+            ' Series that actually exist in this project, newest first. Releases
+            ' first (numeric compare), then snapshots, matching PCL2's chip rail.
+            Dim seriesSet As New List(Of String)()
+            Dim seen As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+            For Each v In versions
+                Dim sv = SeriesOfVersion(v)
+                If seen.Add(sv) Then seriesSet.Add(sv)
+            Next
+            seriesSet.Sort(Function(a, b) CompareSeriesDescending(a, b))
+
+            Dim chips As New List(Of String) From {"全部"}
+            ' Keep the rail compact: the newest series always, plus 快照版 and the
+            ' selected series when they would be cut off. Everything else hides
+            ' behind "更多…"; 40+ chips would push the version list off-screen.
+            Const MaxSeriesChips As Integer = 10
+            If seriesSet.Count <= MaxSeriesChips OrElse _modFiltersExpanded Then
+                chips.AddRange(seriesSet)
+            Else
+                Dim shown As New HashSet(Of String)(StringComparer.OrdinalIgnoreCase)
+                For i = 0 To MaxSeriesChips - 1
+                    chips.Add(seriesSet(i))
+                    shown.Add(seriesSet(i))
+                Next
+                For Each s In seriesSet
+                    If (String.Equals(s, "快照版", StringComparison.OrdinalIgnoreCase) OrElse
+                        String.Equals(s, _modDetailFilter, StringComparison.OrdinalIgnoreCase)) AndAlso Not shown.Contains(s) Then
+                        chips.Add(s)
+                    End If
+                Next
+            End If
+            For Each chip In chips
+                Dim c = chip
+                Dim selected = String.Equals(c, _modDetailFilter, StringComparison.OrdinalIgnoreCase)
+                Dim b As New Button With {
+                    .Content = c,
+                    .Margin = New Thickness(0, 0, 6, 4),
+                    .Padding = New Thickness(12, 4, 12, 4),
+                    .FontSize = 12,
+                    .Style = TryCast(FindResource("PclSegButton"), Style),
+                    .Tag = Nothing
+                }
+                If selected Then
+                    b.SetResourceReference(Button.BackgroundProperty, "AccentBrush")
+                    b.SetResourceReference(Button.ForegroundProperty, "OnAccentBrush")
+                End If
+                AddHandler b.Click, Sub(s, ev)
+                                        _modDetailFilter = c
+                                        _modExpandedGroups.Clear()
+                                        _modAutoOpenDone = False
+                                        RenderModDetailVersions()
+                                    End Sub
+                PanelModFilters.Children.Add(b)
+            Next
+            If seriesSet.Count > MaxSeriesChips Then
+                Dim more As New Button With {
+                    .Content = If(_modFiltersExpanded, "收起", "更多…"),
+                    .Margin = New Thickness(0, 0, 6, 4),
+                    .Padding = New Thickness(12, 4, 12, 4),
+                    .FontSize = 12,
+                    .Style = TryCast(FindResource("PclSegButton"), Style)
+                }
+                more.SetResourceReference(Button.ForegroundProperty, "AccentBrush")
+                AddHandler more.Click, Sub(s, ev)
+                                           _modFiltersExpanded = Not _modFiltersExpanded
+                                           RenderModFilterChips()
+                                       End Sub
+                PanelModFilters.Children.Add(more)
+            End If
+            ApplyDetailDynamicResources(PanelModFilters)
+        End Sub
+
+        ''' <summary>
+        ''' The series a version belongs to. A release can list several MC
+        ''' versions; PCL2's grouped list shows it under its newest series, so
+        ''' take the highest one rather than whatever Modrinth put first.
+        ''' </summary>
+        Private Shared Function SeriesOfVersion(v As ModVersion) As String
+            If v Is Nothing OrElse v.GameVersions Is Nothing OrElse v.GameVersions.Count = 0 Then Return "快照版"
+            Dim best As String = "快照版"
+            For Each gv In v.GameVersions
+                Dim s = ModSeriesOf(gv)
+                If String.Equals(s, "快照版", StringComparison.OrdinalIgnoreCase) Then Continue For
+                If String.Equals(best, "快照版", StringComparison.OrdinalIgnoreCase) OrElse CompareSeriesDescending(s, best) < 0 Then
+                    best = s
+                End If
+            Next
+            Return best
+        End Function
+
+        ''' <summary>Descending compare for series labels like 26.4 / 1.21 / 快照版.</summary>
+        Private Shared Function CompareSeriesDescending(a As String, b As String) As Integer
+            Dim aSnap = String.Equals(a, "快照版", StringComparison.OrdinalIgnoreCase)
+            Dim bSnap = String.Equals(b, "快照版", StringComparison.OrdinalIgnoreCase)
+            If aSnap <> bSnap Then Return If(aSnap, 1, -1)
+            If aSnap Then Return 0
+            Dim pa = a.Split("."c), pb = b.Split("."c)
+            Dim n = Math.Min(pa.Length, pb.Length)
+            For i = 0 To n - 1
+                Dim na As Long, nb As Long
+                Long.TryParse(pa(i), na)
+                Long.TryParse(pb(i), nb)
+                If na <> nb Then Return nb.CompareTo(na)
+            Next
+            Return pb.Length.CompareTo(pa.Length)
+        End Function
+
+        ''' <summary>
+        ''' Rebuild the grouped version list under the panel: one collapsible
+        ''' section per Minecraft series in the filter, each holding a PCL2-style
+        ''' card per version (title line + filename/downloads/date line).
+        ''' </summary>
+        Private Sub RenderModVersionGroups()
+            If PanelModVersionGroups Is Nothing Then Return
             PanelModVersionGroups.Children.Clear()
-            If versions Is Nothing OrElse versions.Count = 0 Then
-                TxtModStatus.Text = "这个模组没有可列出的版本。"
+            Dim versions = _modDetailVersions
+            If versions Is Nothing Then Return
+
+            Dim visible As New List(Of ModVersion)()
+            For Each v In versions
+                If _modDetailFilter = "全部" OrElse String.Equals(SeriesOfVersion(v), _modDetailFilter, StringComparison.OrdinalIgnoreCase) Then
+                    visible.Add(v)
+                End If
+            Next
+
+            If visible.Count = 0 Then
                 PanelModVersionGroups.Children.Add(New TextBlock With {
-                    .Text = "没有可列出的版本。",
+                    .Text = "这个分类下没有版本。",
                     .FontSize = 12,
                     .Margin = New Thickness(4, 8, 0, 8),
-                    .Foreground = TryCast(FindResource("TextSecondaryBrush"), System.Windows.Media.Brush)
+                    .Tag = "TextSecondaryBrush"
                 })
                 Return
             End If
 
-            ' Grouping: a release can target several MC versions; put it under the
-            ' first one so the same row does not appear twice.
+            ' Group by the exact MC version label (newest first); a version is
+            ' listed once, under its newest label, so counts are honest.
             Dim groups As New Dictionary(Of String, List(Of ModVersion))(StringComparer.OrdinalIgnoreCase)
             Dim order As New List(Of String)()
-            For Each v In versions
-                Dim mc = If(v.GameVersions IsNot Nothing AndAlso v.GameVersions.Count > 0, v.GameVersions(0), "其他")
+            For Each v In visible
+                Dim mc = PrimaryGameVersionOf(v)
                 If Not groups.ContainsKey(mc) Then
                     groups(mc) = New List(Of ModVersion)()
                     order.Add(mc)
@@ -3185,69 +3480,388 @@ Namespace Lodestone.UI
             Next
             order.Sort(Function(a, b) CompareMinecraftVersionsDescending(a, b))
 
+            Dim expandedCount = 0
             For Each mc In order
-                Dim section As New StackPanel With {.Margin = New Thickness(0, 0, 0, 8)}
-                Dim header As New Button With {
-                    .Content = mc & "（" & groups(mc).Count & " 个版本）",
-                    .Style = TryCast(FindResource("PclLoaderRow"), Style),
-                    .Height = 38
-                }
-                Dim items As New StackPanel With {.Visibility = Visibility.Collapsed, .Margin = New Thickness(14, 2, 0, 6)}
-                For Each v In groups(mc)
+                Dim label = mc
+                Dim items As New StackPanel With {.Visibility = Visibility.Collapsed, .Margin = New Thickness(6, 2, 0, 6)}
+                Dim vlist = groups(mc)
+                Dim ordered = New List(Of ModVersion)(vlist)
+                ordered.Sort(Function(a, b) CompareModVersionsDescending(a, b))
+                For Each v In ordered
                     Dim vv = v
-                    Dim btn As New Button With {
-                        .Style = TryCast(FindResource("PclLoaderRow"), Style),
-                        .Margin = New Thickness(0, 0, 0, 4)
-                    }
-                    Dim panel As New StackPanel With {.Orientation = Orientation.Horizontal}
-                    panel.Children.Add(New TextBlock With {
-                        .Text = vv.VersionNumber,
-                        .FontSize = 13,
-                        .FontWeight = FontWeights.Bold,
-                        .VerticalAlignment = VerticalAlignment.Center,
-                        .Foreground = TryCast(FindResource("TextPrimaryBrush"), System.Windows.Media.Brush)
-                    })
-                    ' release/beta/alpha as Modrinth reports it
-                    panel.Children.Add(New TextBlock With {
-                        .Text = "  " & If(String.IsNullOrEmpty(vv.VersionType), "", vv.VersionType),
-                        .FontSize = 10,
-                        .Margin = New Thickness(8, 0, 0, 0),
-                        .VerticalAlignment = VerticalAlignment.Center,
-                        .Foreground = TryCast(FindResource("TextMutedBrush"), System.Windows.Media.Brush)
-                    })
-                    btn.Content = panel
-                    AddHandler btn.Click, Sub(s, ev) ChooseModVersion(vv)
-                    items.Children.Add(btn)
+                    items.Children.Add(BuildModVersionCard(vv))
                 Next
-                AddHandler header.Click, Sub(s, ev)
-                                              items.Visibility = If(items.Visibility = Visibility.Visible,
-                                                                    Visibility.Collapsed, Visibility.Visible)
-                                          End Sub
+
+                Dim isOpen = _modExpandedGroups.Contains(label)
+                Dim header = BuildModGroupHeader(label, vlist.Count, isOpen, items)
+                items.Visibility = If(isOpen, Visibility.Visible, Visibility.Collapsed)
+                If isOpen Then expandedCount += 1
+
+                Dim section As New StackPanel With {.Margin = New Thickness(0, 0, 0, 6)}
                 section.Children.Add(header)
                 section.Children.Add(items)
                 PanelModVersionGroups.Children.Add(section)
             Next
-            TxtModStatus.Text = "共 " & versions.Count & " 个版本，已按 Minecraft 版本分组。点组展开、点版本选中。"
+            ApplyDetailDynamicResources(PanelModVersionGroups)
+
+            ' First load only: open the newest group so the panel never reads as an
+            ' empty list of headers. Later the user can collapse everything.
+            If Not _modAutoOpenDone AndAlso expandedCount = 0 AndAlso order.Count > 0 Then
+                _modAutoOpenDone = True
+                _modExpandedGroups.Add(order(0))
+                RenderModVersionGroups()
+                Return
+            End If
+            _modAutoOpenDone = True
+
+            Dim shown = 0
+            For Each g In groups.Values : shown += g.Count : Next
+            Dim summary = If(_modDetailFilter = "全部",
+                "共 " & versions.Count & " 个版本，" & order.Count & " 个 Minecraft 版本分组。",
+                "「" & _modDetailFilter & "」系列：" & shown & " 个版本，点组展开。")
+            TxtModStatus.Text = summary
+            ' The footer status must stop saying "正在读取…" once the reply has
+            ' rendered. When a version is already picked, keep its compatibility
+            ' message (e.g. "不支持 26.3 / Fabric") instead of overwriting it.
+            If _modPickedVersion Is Nothing Then SetModDetailStatus(summary & " 点选一个版本后安装。")
         End Sub
+
+        ''' <summary>A collapsible group header with a PCL2-style chevron.</summary>
+        Private Function BuildModGroupHeader(mc As String, count As Integer, isOpen As Boolean,
+                                             items As StackPanel) As Button
+            Dim header As New Button With {
+                .Style = TryCast(FindResource("PclLoaderRow"), Style),
+                .Margin = New Thickness(0, 0, 0, 0),
+                .Height = 40
+            }
+            Dim grid As New Grid()
+            grid.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+            grid.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+
+            Dim text As New TextBlock With {
+                .Text = mc & "（" & count & " 个版本）",
+                .FontSize = 14,
+                .FontWeight = FontWeights.Bold,
+                .VerticalAlignment = VerticalAlignment.Center,
+                .Tag = "TextPrimaryBrush"
+            }
+            Grid.SetColumn(text, 0)
+            grid.Children.Add(text)
+
+            Dim chev As New TextBlock With {
+                .Text = If(isOpen, "⌃", "⌄"),
+                .FontSize = 14,
+                .Margin = New Thickness(10, 0, 0, 0),
+                .VerticalAlignment = VerticalAlignment.Center,
+                .Tag = "TextSecondaryBrush"
+            }
+            Grid.SetColumn(chev, 1)
+            grid.Children.Add(chev)
+            header.Content = grid
+
+            AddHandler header.Click, Sub(s, ev)
+                                         If _modExpandedGroups.Contains(mc) Then
+                                             _modExpandedGroups.Remove(mc)
+                                         Else
+                                             _modExpandedGroups.Add(mc)
+                                         End If
+                                         RenderModVersionGroups()
+                                     End Sub
+            Return header
+        End Function
+
+        ''' <summary>The newest release Minecraft version label a mod version targets.</summary>
+        ''' <remarks>
+        ''' Snapshot-ish labels (26.4-snapshot-8, 18w50a, 26.4.1-rc-1) are not good
+        ''' group headers: Fabric API alone targets dozens of them, and the list
+        ''' exploded into 377 groups. PCL2 keeps the release labels in 全部 and puts
+        ''' everything else under the 快照版 chip, so do the same here.
+        ''' </remarks>
+        Private Shared Function PrimaryGameVersionOf(v As ModVersion) As String
+            If v Is Nothing OrElse v.GameVersions Is Nothing OrElse v.GameVersions.Count = 0 Then Return "快照版"
+            Dim best As String = ""
+            For Each gv In v.GameVersions
+                If Not IsReleaseLike(gv) Then Continue For
+                If best.Length = 0 OrElse CompareMinecraftVersionsDescending(gv, best) < 0 Then best = gv
+            Next
+            Return If(best.Length = 0, "快照版", best)
+        End Function
+
+        Private Shared Function CompareModVersionsDescending(a As ModVersion, b As ModVersion) As Integer
+            Dim da = If(a Is Nothing, "", If(a.DatePublished, ""))
+            Dim db = If(b Is Nothing, "", If(b.DatePublished, ""))
+            Dim c = String.Compare(db, da, StringComparison.OrdinalIgnoreCase)
+            If c <> 0 Then Return c
+            Return String.Compare(If(b Is Nothing, "", b.VersionNumber), If(a Is Nothing, "", a.VersionNumber), StringComparison.OrdinalIgnoreCase)
+        End Function
+
+        ''' <summary>
+        ''' One PCL2-style version card: the version number in bold, a type tag,
+        ''' then the filename / download count / release date line.
+        ''' </summary>
+        Private Function BuildModVersionCard(v As ModVersion) As Button
+            Dim selected As Boolean = _modPickedVersion IsNot Nothing AndAlso
+                                      String.Equals(If(_modPickedVersion.Id, ""), If(v.Id, ""), StringComparison.OrdinalIgnoreCase) AndAlso
+                                      If(_modPickedVersion.Id, "").Length > 0
+            Dim btn As New Button With {
+                .Style = TryCast(FindResource("PclLoaderRow"), Style),
+                .Margin = New Thickness(0, 0, 0, 4),
+                .Padding = New Thickness(0),
+                .CommandParameter = v,
+                .Tag = If(selected, "on", Nothing)
+            }
+            Dim row As New Grid()
+            row.ColumnDefinitions.Add(New ColumnDefinition With {.Width = GridLength.Auto})
+            row.ColumnDefinitions.Add(New ColumnDefinition With {.Width = New GridLength(1, GridUnitType.Star)})
+
+            ' PCL2 shows a small "R" badge for release builds and a different one
+            ' for betas. Use a tinted square tile with the initial (the project
+            ' icon is not in the version payload).
+            Dim badge As New Border With {
+                .Width = 30, .Height = 30,
+                .CornerRadius = New CornerRadius(6),
+                .Margin = New Thickness(0, 0, 10, 0),
+                .VerticalAlignment = VerticalAlignment.Center,
+                .Background = TryCast(FindResource("AccentPaleBrush"), System.Windows.Media.Brush),
+                .Tag = "AccentPaleBrush"
+            }
+            Dim initial As New TextBlock With {
+                .Text = If(String.IsNullOrEmpty(v.VersionType), "?", v.VersionType.Substring(0, 1).ToUpperInvariant()),
+                .FontSize = 14,
+                .FontWeight = FontWeights.Bold,
+                .HorizontalAlignment = HorizontalAlignment.Center,
+                .VerticalAlignment = VerticalAlignment.Center,
+                .Tag = "AccentBrush"
+            }
+            badge.Child = initial
+            Grid.SetColumn(badge, 0)
+            row.Children.Add(badge)
+
+            Dim texts As New StackPanel With {.VerticalAlignment = VerticalAlignment.Center}
+            Dim titleLine As New StackPanel With {.Orientation = Orientation.Horizontal}
+            titleLine.Children.Add(New TextBlock With {
+                .Text = "[" & PrimaryGameVersionOf(v) & "]",
+                .FontSize = 13,
+                .FontWeight = FontWeights.Bold,
+                .Tag = "TextPrimaryBrush"
+            })
+            titleLine.Children.Add(New TextBlock With {
+                .Text = " " & If(_modDetailTitle, "") & " " & v.VersionNumber,
+                .FontSize = 13,
+                .FontWeight = FontWeights.Bold,
+                .Tag = "TextPrimaryBrush"
+            })
+            texts.Children.Add(titleLine)
+
+            Dim primaryFile = v.PrimaryFile()
+            Dim filename = If(primaryFile Is Nothing, "", If(primaryFile.Filename, ""))
+            Dim subParts As New List(Of String)()
+            If Not String.IsNullOrEmpty(filename) Then subParts.Add(filename)
+            subParts.Add("下载 " & FormatCount(v.Downloads))
+            Dim dateText = FormatPublishedDate(v.DatePublished)
+            If dateText <> "" Then subParts.Add("更新于 " & dateText)
+            texts.Children.Add(New TextBlock With {
+                .Text = String.Join(" · ", subParts),
+                .FontSize = 11,
+                .Margin = New Thickness(0, 3, 0, 0),
+                .TextTrimming = TextTrimming.CharacterEllipsis,
+                .Tag = "TextMutedBrush"
+            })
+            Grid.SetColumn(texts, 1)
+            row.Children.Add(texts)
+            btn.Content = row
+            Dim vv = v
+            AddHandler btn.Click, Sub(s, ev) ChooseModVersion(vv)
+            Return btn
+        End Function
+
+        ''' <summary>Repaint version cards after the selection changes.</summary>
+        Private Sub UpdateModVersionSelectionStyles()
+            If PanelModVersionGroups Is Nothing Then Return
+            For Each sectionObj In PanelModVersionGroups.Children
+                Dim section = TryCast(sectionObj, StackPanel)
+                If section Is Nothing Then Continue For
+                For Each childObj In section.Children
+                    Dim child = TryCast(childObj, StackPanel)
+                    If child Is Nothing Then Continue For
+                    For Each btnObj In child.Children
+                        Dim b = TryCast(btnObj, Button)
+                        If b Is Nothing Then Continue For
+                        Dim v = TryCast(b.CommandParameter, ModVersion)
+                        If v Is Nothing Then Continue For
+                        Dim selected As Boolean = _modPickedVersion IsNot Nothing AndAlso
+                                                  String.Equals(If(_modPickedVersion.Id, ""), If(v.Id, ""), StringComparison.OrdinalIgnoreCase) AndAlso
+                                                  If(_modPickedVersion.Id, "").Length > 0
+                        b.Tag = If(selected, "on", Nothing)
+                    Next
+                Next
+            Next
+        End Sub
+
+        ''' <summary>ISO timestamp to 2026-12-22; empty when unparseable.</summary>
+        Private Shared Function FormatPublishedDate(iso As String) As String
+            If String.IsNullOrWhiteSpace(iso) Then Return ""
+            Dim dt As DateTime
+            If DateTime.TryParse(iso, Globalization.CultureInfo.InvariantCulture,
+                                 Globalization.DateTimeStyles.AdjustToUniversal Or Globalization.DateTimeStyles.AssumeUniversal, dt) Then
+                Return dt.ToString("yyyy-MM-dd")
+            End If
+            Return ""
+        End Function
 
         ''' <summary>A version row in the detail panel was clicked: remember it.</summary>
         Private Sub ChooseModVersion(v As ModVersion)
             If v Is Nothing Then Return
             _modPickedVersion = v
+            ' Keep the legacy combo in step: it is what the browse grid shows once
+            ' the user goes back, and it used to keep showing a stale selection.
             ModVersionCombo.ItemsSource = New List(Of ModVersion) From {v}
             ModVersionCombo.SelectedIndex = 0
             TxtModDetailHint.Text = "已选版本：" & v.VersionNumber
+            UpdateModVersionSelectionStyles()
+            UpdateModDetailTarget()
+            SetModDetailStatus(DescribeSelectedVersionCompatibility())
             TxtModStatus.Text = "已选择 " & v.VersionNumber & "，点「安装到实例」安装。"
+        End Sub
+
+        ''' <summary>Whether a specific published version targets the instance's
+        ''' Minecraft version and loader. Mirrors ModInstaller.IsCompatible so the
+        ''' UI can warn before starting a download that would be refused.</summary>
+        Private Shared Function IsModVersionCompatible(v As ModVersion, inst As GameInstance) As Boolean
+            If v Is Nothing OrElse inst Is Nothing Then Return False
+            Dim mc = MinecraftVersionOf(inst)
+            If Not String.IsNullOrWhiteSpace(mc) Then
+                Dim mcOk = False
+                For Each gv In v.GameVersions
+                    If String.Equals(gv, mc.Trim(), StringComparison.OrdinalIgnoreCase) Then mcOk = True : Exit For
+                Next
+                If Not mcOk Then Return False
+            End If
+            Dim slug = ModrinthClient.LoaderSlug(inst.Loader.ToString().ToLowerInvariant())
+            If slug <> "" Then
+                Dim loaderOk = False
+                For Each l In v.Loaders
+                    If String.Equals(l, slug, StringComparison.OrdinalIgnoreCase) Then loaderOk = True : Exit For
+                Next
+                If Not loaderOk Then Return False
+            End If
+            Return True
+        End Function
+
+        Private Function DescribeSelectedVersionCompatibility() As String
+            Dim inst = CurrentInstance()
+            Dim v = _modPickedVersion
+            If v Is Nothing Then Return ""
+            If inst Is Nothing Then Return "已选版本：" & v.VersionNumber & "。还没有选中实例，暂无可用目标。"
+            If Not inst.HasLoader() Then Return "已选版本：" & v.VersionNumber & "。当前实例是原版，不能安装模组。"
+            If IsModVersionCompatible(v, inst) Then
+                Return "已选版本：" & v.VersionNumber & "，适用于 " & MinecraftVersionOf(inst) & " / " & inst.Loader.ToString() & "。"
+            End If
+            Return "已选版本：" & v.VersionNumber & "，但它不支持 " & MinecraftVersionOf(inst) & " / " & inst.Loader.ToString() & "，换一个版本或换目标实例。"
+        End Function
+
+        Private Sub SetModDetailStatus(text As String)
+            If TxtModDetailStatus Is Nothing Then Return
+            text = If(text, "")
+            TxtModDetailStatus.Text = text
+            TxtModDetailStatus.Visibility = If(text.Length = 0, Visibility.Collapsed, Visibility.Visible)
+        End Sub
+
+        ''' <summary>
+        ''' Runtime-built TextBlocks (filter chips, group headers, version cards)
+        ''' used FindResource once at construction, so switching light/dark left
+        ''' them in the old palette's ink (dark text on a dark background). Tag
+        ''' carries the palette key; SetResourceReference makes the brush follow
+        ''' later theme swaps like XAML does.
+        ''' </summary>
+        Private Shared Sub ApplyDetailDynamicResources(root As DependencyObject)
+            ApplyDetailDynamicResourcesCore(root, New HashSet(Of DependencyObject))
+        End Sub
+
+        ''' <remarks>
+        ''' Walks the logical tree too: a Button's Content (the Grid holding a
+        ''' version card's TextBlocks) is not a visual child until the template
+        ''' has been applied, which is later than this call.
+        ''' </remarks>
+        Private Shared Sub ApplyDetailDynamicResourcesCore(root As DependencyObject, visited As HashSet(Of DependencyObject))
+            If root Is Nothing OrElse visited.Contains(root) Then Return
+            visited.Add(root)
+            Dim tb = TryCast(root, TextBlock)
+            If tb IsNot Nothing Then
+                Dim key = TryCast(tb.Tag, String)
+                If Not String.IsNullOrEmpty(key) AndAlso key.EndsWith("Brush", StringComparison.Ordinal) Then
+                    tb.SetResourceReference(TextBlock.ForegroundProperty, key)
+                End If
+            End If
+            Dim bd = TryCast(root, Border)
+            If bd IsNot Nothing Then
+                Dim key = TryCast(bd.Tag, String)
+                If Not String.IsNullOrEmpty(key) AndAlso key.EndsWith("Brush", StringComparison.Ordinal) Then
+                    bd.SetResourceReference(Border.BackgroundProperty, key)
+                End If
+            End If
+            If TypeOf root Is System.Windows.Media.Visual OrElse TypeOf root Is System.Windows.Media.Media3D.Visual3D Then
+                Dim n = System.Windows.Media.VisualTreeHelper.GetChildrenCount(root)
+                For i = 0 To n - 1
+                    ApplyDetailDynamicResourcesCore(System.Windows.Media.VisualTreeHelper.GetChild(root, i), visited)
+                Next
+            End If
+            For Each child In LogicalTreeHelper.GetChildren(root)
+                Dim dep = TryCast(child, DependencyObject)
+                If dep IsNot Nothing Then ApplyDetailDynamicResourcesCore(dep, visited)
+            Next
+        End Sub
+
+        ''' <summary>Footer of the detail drawer: target instance + install button state.</summary>
+        Private Sub UpdateModDetailTarget()
+            If TxtModDetailTarget Is Nothing Then Return
+            Dim inst = CurrentInstance()
+            If inst Is Nothing Then
+                TxtModDetailTarget.Text = "还没有选中实例：请先回「启动」页选一个带加载器的版本。"
+            ElseIf Not inst.HasLoader() Then
+                TxtModDetailTarget.Text = "目标实例「" & inst.DisplayName & "」是原版，装不了模组：请先装 Forge / Fabric 等加载器。"
+            Else
+                Dim selectedText = If(_modPickedVersion Is Nothing, "尚未选择版本", "已选 " & _modPickedVersion.VersionNumber)
+                TxtModDetailTarget.Text = "目标实例：" & inst.DisplayName & "  ·  " & MinecraftVersionOf(inst) & " / " & inst.Loader.ToString() & "  ·  " & selectedText
+            End If
+            If BtnModDetailInstall IsNot Nothing Then
+                BtnModDetailInstall.IsEnabled = inst IsNot Nothing AndAlso inst.HasLoader() AndAlso Not _busy
+            End If
+        End Sub
+
+        Private Sub OnModDetailInstallClick(sender As Object, e As RoutedEventArgs)
+            OnModInstallClick(sender, e)
         End Sub
 
         Private Sub OnModDetailBackClick(sender As Object, e As RoutedEventArgs)
             PanelModDetail.Visibility = Visibility.Collapsed
             If ModBrowseGrid IsNot Nothing Then ModBrowseGrid.Visibility = Visibility.Visible
+            ' The detail page is full-page: bring the search form and counters back.
+            If ModSearchHeader IsNot Nothing Then ModSearchHeader.Visibility = Visibility.Visible
             ModList.SelectedItem = Nothing
+            ' The picked version belonged to the mod that was just open; a fresh
+            ' detail must never inherit it (it would install the wrong jar).
+            _modPickedVersion = Nothing
+            _modDetailVersions = Nothing
+            _modDetailFor = ""
+            _modDetailTitle = ""
+            _modExpandedGroups.Clear()
+            _modAutoOpenDone = False
+            _modFiltersExpanded = False
+            ModVersionCombo.ItemsSource = Nothing
+            SetModDetailStatus("")
+            ' The header status is what the list shows, so restore its list text
+            ' instead of leaving "已选择…点安装" (which refers to hidden controls).
+            If _modHits.Count > 0 Then
+                Dim mode = If(_modShowingPopular, "按下载量降序", "按相关度")
+                TxtModStatus.Text = mode & " · 共 " & _modTotal & " 个结果，已显示 " & _modHits.Count & " 个。"
+            ElseIf String.IsNullOrWhiteSpace(TxtModStatus.Text) OrElse TxtModStatus.Text.StartsWith("已选择") Then
+                TxtModStatus.Text = ""
+            End If
         End Sub
 
         Private Sub OnModDetailOpenModrinthClick(sender As Object, e As RoutedEventArgs)
-            Dim hit = TryCast(ModList.SelectedItem, ModSearchHit)
+            Dim hit = FindModDetailHit()
             If hit Is Nothing OrElse String.IsNullOrEmpty(hit.ProjectRef) Then Return
             Dim url = "https://modrinth.com/mod/" & hit.ProjectRef
             Try
@@ -3258,7 +3872,7 @@ Namespace Lodestone.UI
         End Sub
 
         Private Sub OnModDetailCopyClick(sender As Object, e As RoutedEventArgs)
-            Dim hit = TryCast(ModList.SelectedItem, ModSearchHit)
+            Dim hit = FindModDetailHit()
             If hit Is Nothing Then Return
             Try
                 Clipboard.SetText(hit.Title)
@@ -3271,28 +3885,57 @@ Namespace Lodestone.UI
         Private Sub OnModInstallClick(sender As Object, e As RoutedEventArgs)
             If _busy Then Return
             Dim inst = CurrentInstance()
-            Dim hit = TryCast(ModList.SelectedItem, ModSearchHit)
-            If inst Is Nothing OrElse hit Is Nothing Then
+            Dim hit = FindModDetailHit()
+            If hit Is Nothing Then hit = TryCast(ModList.SelectedItem, ModSearchHit)
+            Dim detailOpen = PanelModDetail IsNot Nothing AndAlso PanelModDetail.Visibility = Visibility.Visible
+            If hit Is Nothing Then
+                SetModDetailStatus("请先选择一个模组。")
                 TxtModStatus.Text = "请先选择一个模组。"
                 Return
             End If
+            If inst Is Nothing Then
+                SetModDetailStatus("还没有选中实例：请先回「启动」页选一个带加载器的版本。")
+                Return
+            End If
             If Not inst.HasLoader() Then
+                SetModDetailStatus("目标实例「" & inst.DisplayName & "」是原版，装不了模组：请先装 Forge / Fabric 等加载器。")
                 TxtModStatus.Text = "该实例是原版，装不了模组。"
                 Return
             End If
 
             Dim ver = _modPickedVersion
-            If ver Is Nothing Then ver = TryCast(ModVersionCombo.SelectedItem, ModVersion)
-            Dim versionId = If(ver Is Nothing, "", If(ver.Id, ""))
+            If ver Is Nothing Then
+                ' Installing a version the user never picked used to fall back to
+                ' the newest compatible build. PCL2 installs exactly the clicked
+                ' row; so does Lodestone now.
+                SetModDetailStatus("请先在版本列表里点选一个版本，再点「安装到实例」。")
+                TxtModStatus.Text = "请先在版本列表里点选一个版本。"
+                Return
+            End If
             Dim mc = MinecraftVersionOf(inst)
             Dim loaderName = inst.Loader.ToString().ToLowerInvariant()
+            If Not IsModVersionCompatible(ver, inst) Then
+                ' ModInstaller refuses mismatched explicit versions; explain it
+                ' here instead of starting a task whose only outcome is failure.
+                SetModDetailStatus("已选版本 " & ver.VersionNumber & " 不支持目标实例的 " & mc & " / " & inst.Loader.ToString() &
+                                   "，请换一个适用于该实例的版本。")
+                TxtModStatus.Text = "所选版本不适用于当前实例。"
+                Return
+            End If
+            Dim versionId = If(ver Is Nothing, "", If(ver.Id, ""))
+            If String.IsNullOrEmpty(versionId) Then
+                SetModDetailStatus("所选版本缺少 Modrinth 版本 ID，无法确定要安装的文件。请重新选择版本。")
+                Return
+            End If
             Dim modsDir = inst.ModsDir
             Dim slug = hit.ProjectRef
             Dim title = hit.Title
 
             BeginWork()
             BtnModInstall.IsEnabled = False
+            If BtnModDetailInstall IsNot Nothing Then BtnModDetailInstall.IsEnabled = False
             TxtModStatus.Text = "正在安装 " & title & "…"
+            If detailOpen Then SetModDetailStatus("正在解析 " & title & " " & ver.VersionNumber & " 及其必需依赖…")
             AppendDownloadLog("[模组] 安装 " & slug & " -> " & modsDir)
 
             Task.Run(Sub()
@@ -3301,14 +3944,26 @@ Namespace Lodestone.UI
                              Dim r = installer.Install(slug, modsDir, mc, loaderName,
                                                        CancellationToken.None, versionId,
                                                        Sub(p, msg)
-                                                           RunOnUi(Sub() TxtModStatus.Text = msg)
+                                                           RunOnUi(Sub()
+                                                                       TxtModStatus.Text = msg
+                                                                       If detailOpen Then SetModDetailStatus("正在安装 " & ver.VersionNumber & "：" & msg)
+                                                                   End Sub)
                                                        End Sub)
                              If r Is Nothing Then
-                                 RunOnUi(Sub() TxtModStatus.Text = "安装没有返回结果。")
+                                 RunOnUi(Sub()
+                                             TxtModStatus.Text = "安装没有返回结果。"
+                                             If detailOpen Then SetModDetailStatus("安装没有返回结果。")
+                                         End Sub)
                                  Return
                              End If
 
-                             RunOnUi(Sub() TxtModStatus.Text = r.Message)
+                             RunOnUi(Sub()
+                                         Dim outcome = If(String.IsNullOrEmpty(r.Message), If(r.Success, "安装完成。", "没有可安装的文件。"), r.Message)
+                                         TxtModStatus.Text = outcome
+                                         If detailOpen Then
+                                             SetModDetailStatus(outcome & If(r.Success, "  文件位置：" & r.ModsDir, ""))
+                                         End If
+                                     End Sub)
                              For Each i In r.Items
                                  AppendDownloadLog("  " & i.Filename & "  下载=" & i.Downloaded &
                                                    " 跳过=" & i.Skipped &
@@ -3318,15 +3973,25 @@ Namespace Lodestone.UI
                                  AppendDownloadLog("  [依赖] " & issue.ProjectRef & "：" & issue.Reason)
                              Next
                          Catch ex As Exception
-                             RunOnUi(Sub() TxtModStatus.Text = "安装出错：" & ex.Message)
+                             RunOnUi(Sub()
+                                         TxtModStatus.Text = "安装出错：" & ex.Message
+                                         If detailOpen Then SetModDetailStatus("安装出错：" & ex.Message)
+                                     End Sub)
                              AppendDownloadLog("[模组] 异常：" & ex.ToString())
                          Finally
-                             RunOnUi(Sub() BtnModInstall.IsEnabled = True)
+                             RunOnUi(Sub()
+                                         ' BtnModInstall is the hidden legacy button; keep it
+                                         ' in step with the same rule as the detail CTA.
+                                         BtnModInstall.IsEnabled = False
+                                         If BtnModDetailInstall IsNot Nothing Then
+                                             ' respect the target: original instance still cannot take mods
+                                             UpdateModDetailTarget()
+                                         End If
+                                     End Sub)
                              EndWork()
                          End Try
                      End Sub)
         End Sub
-
         ' ------------------------------------------------------------------
         ' download page: modpacks
         ' ------------------------------------------------------------------

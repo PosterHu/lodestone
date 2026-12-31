@@ -265,9 +265,21 @@ Namespace Mods
         ''' </summary>
         Public Function GetVersions(slugOrId As String, gameVersion As String, loaderName As String,
                                     cancellation As CancellationToken) As List(Of ModVersion)
+            Dim got = TryGetVersions(slugOrId, gameVersion, loaderName, cancellation)
+            If got Is Nothing Then Return New List(Of ModVersion)()
+            Return got
+        End Function
 
-            Dim out As New List(Of ModVersion)
-            If String.IsNullOrWhiteSpace(slugOrId) Then Return out
+        ''' <summary>
+        ''' Same as GetVersions, but returns Nothing when the API could not be read
+        ''' (network failure, non-200, malformed body) instead of an empty list.
+        ''' The UI must not tell the user "no versions" for a fetch that never
+        ''' reached Modrinth; an empty list here means the project really has none.
+        ''' </summary>
+        Public Function TryGetVersions(slugOrId As String, gameVersion As String, loaderName As String,
+                                       cancellation As CancellationToken) As List(Of ModVersion)
+
+            If String.IsNullOrWhiteSpace(slugOrId) Then Return New List(Of ModVersion)()
 
             Dim sb As New StringBuilder(ApiBase)
             sb.Append("/project/").Append(Uri.EscapeDataString(slugOrId.Trim())).Append("/version")
@@ -283,12 +295,13 @@ Namespace Mods
             End If
 
             Dim body = HttpText.TryGet(sb.ToString(), cancellation)
-            If String.IsNullOrEmpty(body) Then Return out
+            If String.IsNullOrEmpty(body) Then Return Nothing
 
             Dim node = Json.Parse(body)
             Dim arr = JsonAccess.Arr(node)
-            If arr Is Nothing Then Return out
+            If arr Is Nothing Then Return Nothing
 
+            Dim out As New List(Of ModVersion)
             For Each item In arr
                 Dim v = ReadVersion(item)
                 If v IsNot Nothing Then out.Add(v)

@@ -7,7 +7,11 @@
         Background="{DynamicResource WindowBackgroundBrush}"
         WindowStyle="None" ResizeMode="CanResize"
         WindowStartupLocation="CenterScreen"
-        FontFamily="Microsoft YaHei UI" FontSize="13">
+        FontFamily="Microsoft YaHei UI" FontSize="13"
+        TextOptions.TextFormattingMode="Display"
+        TextOptions.TextRenderingMode="ClearType"
+        UseLayoutRounding="True"
+        SnapsToDevicePixels="True">
     <WindowChrome.WindowChrome>
         <WindowChrome CaptionHeight="36" ResizeBorderThickness="6"
                       GlassFrameThickness="0" CornerRadius="0"
@@ -1435,7 +1439,7 @@
                                 <RowDefinition Height="Auto" />
                                 <RowDefinition Height="*" />
                             </Grid.RowDefinitions>
-                            <StackPanel Grid.Row="0" Margin="24,20,24,0">
+                            <StackPanel x:Name="ModSearchHeader" Grid.Row="0" Margin="24,20,24,0">
                                 <TextBlock Text="下载 / 模组" FontSize="11"
                                            Foreground="{DynamicResource TextMutedBrush}" />
                                 <TextBlock Text="模组" FontSize="20" FontWeight="Bold"
@@ -1532,13 +1536,25 @@
                                     <TextBlock x:Name="TxtModInstance" Text="（未选择）" FontSize="12"
                                                Foreground="{DynamicResource TextPrimaryBrush}"
                                                TextWrapping="Wrap" Margin="0,0,0,12" />
-                                    <TextBlock Text="版本" Style="{StaticResource PclLabel}" />
-                                    <ComboBox x:Name="ModVersionCombo" Height="32"
-                                              Style="{StaticResource PclComboBox}"
-                                              ItemContainerStyle="{StaticResource PclComboBoxItem}"
-                                              DisplayMemberPath="VersionNumber" Margin="0,0,0,12" />
-                                    <Button x:Name="BtnModInstall" Content="安装到实例"
-                                            Style="{StaticResource PclPrimaryButton}" />
+                                    <!-- The old right-rail picker was unreachable once a card
+                                         click opens the full-page detail (it lives inside the
+                                         hidden browse grid), and its ComboBox showed the CLR
+                                         type name. Version pick + install now happen in the
+                                         detail drawer; keep the controls only as hidden
+                                         compatibility hosts so older handlers still compile. -->
+                                    <StackPanel Visibility="Collapsed" Height="0" Width="0"
+                                                IsHitTestVisible="False">
+                                        <ComboBox x:Name="ModVersionCombo" Height="32"
+                                                  Style="{StaticResource PclComboBox}"
+                                                  ItemContainerStyle="{StaticResource PclComboBoxItem}"
+                                                  DisplayMemberPath="VersionNumber" Margin="0,0,0,12" />
+                                        <Button x:Name="BtnModInstall" Content="安装到实例"
+                                                Style="{StaticResource PclPrimaryButton}" />
+                                    </StackPanel>
+                                    <TextBlock Text="点左侧模组卡片，在详情页选择版本并安装。"
+                                               FontSize="12" TextWrapping="Wrap"
+                                               Foreground="{DynamicResource TextSecondaryBrush}"
+                                               Margin="0,0,0,10" />
                                     <Button x:Name="BtnModMore" Content="加载更多"
                                             Style="{StaticResource PclButton}" Margin="0,8,0,0" />
                                 </StackPanel>
@@ -1546,34 +1562,67 @@
                                 <Grid x:Name="PanelModDetail" Grid.Row="1" Visibility="Collapsed" Margin="24,0,24,20">
                                     <Grid.RowDefinitions>
                                         <RowDefinition Height="Auto" />
+                                        <RowDefinition Height="Auto" />
                                         <RowDefinition Height="*" />
+                                        <RowDefinition Height="Auto" />
                                     </Grid.RowDefinitions>
-                                    <Border Style="{StaticResource PclCard}" Padding="14,12" Margin="0,0,0,10">
+                                    <Border x:Name="ModDetailHeaderCard" Style="{StaticResource PclCard}" Padding="14,12" Margin="0,0,0,8">
                                         <StackPanel>
                                             <StackPanel Orientation="Horizontal">
                                                 <Button x:Name="BtnModDetailBack" Content="← 返回列表"
                                                         Style="{StaticResource PclButton}" Padding="10,5" FontSize="11"
                                                         Margin="0,0,10,0" VerticalAlignment="Center" />
-                                                <TextBlock x:Name="TxtModDetailTitle" Text="" FontSize="16" FontWeight="Bold"
+                                                <TextBlock x:Name="TxtModDetailTitle" Text="" FontSize="18" FontWeight="Bold"
                                                            Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" />
-                                                <TextBlock x:Name="TxtModDetailMeta" Text="" FontSize="11" Margin="12,0,0,0"
-                                                           Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center" />
+                                                <TextBlock x:Name="TxtModDetailMeta" Text="" FontSize="12" Margin="12,0,0,0"
+                                                           VerticalAlignment="Center"
+                                                           Foreground="{DynamicResource TextMutedBrush}" />
                                             </StackPanel>
                                             <TextBlock x:Name="TxtModDetailDesc" Text="" FontSize="12" TextWrapping="Wrap" Margin="0,8,0,0"
+                                                       LineHeight="18"
                                                        Foreground="{DynamicResource TextSecondaryBrush}" MaxHeight="54" />
                                             <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
                                                 <Button x:Name="BtnModDetailOpenModrinth" Content="前往 Modrinth"
-                                                        Style="{StaticResource PclButton}" FontSize="11" Padding="10,5" />
+                                                        Style="{StaticResource PclButton}" FontSize="12" Padding="12,5" />
                                                 <Button x:Name="BtnModDetailCopy" Content="复制名称"
-                                                        Style="{StaticResource PclButton}" Margin="8,0,0,0" FontSize="11" Padding="10,5" />
-                                                <TextBlock x:Name="TxtModDetailHint" Text="" FontSize="11" Margin="12,0,0,0"
+                                                        Style="{StaticResource PclButton}" Margin="8,0,0,0" FontSize="12" Padding="12,5" />
+                                                <Button x:Name="BtnModDetailRetry" Content="重试加载"
+                                                        Style="{StaticResource PclButton}" Margin="8,0,0,0" FontSize="12" Padding="12,5"
+                                                        Visibility="Collapsed" />
+                                                <TextBlock x:Name="TxtModDetailHint" Text="" FontSize="12" Margin="12,0,0,0"
                                                            VerticalAlignment="Center" Foreground="{DynamicResource TextSecondaryBrush}" />
                                             </StackPanel>
                                         </StackPanel>
                                     </Border>
-                                    <ScrollViewer Grid.Row="1" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <!-- PCL2-style version-series chips: 全部 / 26.4 / 26.3 / ... / 快照版.
+                                         Wrap instead of a horizontal scroll: at 800px the scrollbar
+                                         ate a whole row and the last chips were unreachable. -->
+                                    <Border x:Name="ModDetailFilterBar" Grid.Row="1" Style="{StaticResource PclCard}" Padding="10,6" Margin="0,0,0,8">
+                                        <WrapPanel x:Name="PanelModFilters" Orientation="Horizontal" />
+                                    </Border>
+                                    <ScrollViewer Grid.Row="2" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
                                         <StackPanel x:Name="PanelModVersionGroups" />
                                     </ScrollViewer>
+                                    <Border x:Name="ModDetailFooterCard" Grid.Row="3" Style="{StaticResource PclCard}" Padding="12,8" Margin="0,8,0,0">
+                                        <Grid>
+                                            <Grid.RowDefinitions>
+                                                <RowDefinition Height="Auto" />
+                                                <RowDefinition Height="Auto" />
+                                            </Grid.RowDefinitions>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="*" />
+                                                <ColumnDefinition Width="Auto" />
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock x:Name="TxtModDetailStatus" Grid.Row="0" Grid.ColumnSpan="2" Text=""
+                                                       FontSize="12" TextWrapping="Wrap" Margin="0,0,0,4"
+                                                       Foreground="{DynamicResource TextPrimaryBrush}" />
+                                            <TextBlock x:Name="TxtModDetailTarget" Grid.Row="1" Grid.Column="0" Text=""
+                                                       FontSize="12" VerticalAlignment="Center" TextWrapping="Wrap"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" />
+                                            <Button x:Name="BtnModDetailInstall" Grid.Row="1" Grid.Column="1" Content="安装到实例"
+                                                    Style="{StaticResource PclPrimaryButton}" MinWidth="120" Margin="12,0,0,0" />
+                                        </Grid>
+                                    </Border>
                                 </Grid>
                         </Grid>
 
