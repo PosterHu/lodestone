@@ -71,12 +71,18 @@ $setState = $t.GetMethod("SetLoaderState", [System.Reflection.BindingFlags]::Non
 $lk = $coreAsm.GetType("Lodestone.Installer.LoaderKind")
 if ($setState -and $lk) {
     $forge = [Enum]::Parse($lk, "Forge")
-    $setState.Invoke($w, @($forge, "已安装 49.2.13"))
+    # Real state strings as SetLoaderState is called in MainWindow: a picked
+    # build shows just its version; "已安装 …" and "可以安装" were from the old
+    # prototype and matched no live code path, so this test used to compare a
+    # hard-coded success fill against itself and fail.
+    $setState.Invoke($w, @($forge, "66.0.2"))
     $sig3 = $w.FindName("SigForge3")
     $okFill = $sig3.Background.ToString()
-    $setState.Invoke($w, @($forge, "可以安装"))
+    $setState.Invoke($w, @($forge, "与 Fabric 不兼容"))
     $idleFill = $w.FindName("SigForge3").Background.ToString()
     Check "signal repaints per state" ($okFill -ne $idleFill) "$okFill vs $idleFill"
+    $lbl = $w.FindName("TxtSigForge").Text
+    Check "incompatible row is not shown as selected" ($lbl -ne "已选" -and $lbl -ne "就绪") $lbl
 } else {
     Check "SetLoaderState exists" $false "not found"
 }

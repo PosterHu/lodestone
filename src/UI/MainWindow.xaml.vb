@@ -449,6 +449,10 @@ Namespace Lodestone.UI
             RefreshInstanceSettings(inst)
             RefreshExportSource()
             RefreshLaunchSummary(inst)
+            ' The top-bar pill names the selected instance. It used to be refreshed
+            ' only by SetStatus / running-state changes, so after switching from 26.4
+            ' to Fabric the pill still said "26.4 · 空闲" until some unrelated action.
+            UpdateStatusPill()
         End Sub
 
         ''' <summary>
@@ -1751,14 +1755,25 @@ Namespace Lodestone.UI
         ''' running assembly and the config location, not from markup.
         ''' </summary>
         Private Sub RefreshAboutPane()
+            ' Prefer the informational version (0.9.4-beta.7) the release notes
+            ' use. Assembly.GetName().Version is always 0.9.4.0, so the About pane
+            ' disagreed with the exe's ProductVersion (and the prototype text).
             Dim ver = ""
             Try
-                ver = System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString()
+                Dim asm = System.Reflection.Assembly.GetExecutingAssembly()
+                For Each attr In asm.GetCustomAttributes(GetType(System.Reflection.AssemblyInformationalVersionAttribute), False)
+                    Dim iv = TryCast(attr, System.Reflection.AssemblyInformationalVersionAttribute)
+                    If iv IsNot Nothing AndAlso Not String.IsNullOrWhiteSpace(iv.InformationalVersion) Then
+                        ver = iv.InformationalVersion
+                        Exit For
+                    End If
+                Next
+                If String.IsNullOrEmpty(ver) Then ver = asm.GetName().Version.ToString()
             Catch
                 ver = "未知"
             End Try
             TxtAboutVersion.Text = "版本 " & ver
-            TxtAboutConfig.Text = LauncherConfig.ConfigPath()
+            TxtAboutConfig.Text = LauncherConfig.ConfigPath
         End Sub
 
         Private Sub CaptureSettingsFromUi()
@@ -4514,25 +4529,26 @@ Namespace Lodestone.UI
             Dim lit As Integer
             Dim label As String
             Dim t = If(text, "")
-            ' A picked build shows just its version (e.g. "66.0.2"), so the old
-            ' checks would classify it as "可添加" and dim the row even though it
-            ' is the active selection. Any other non-empty state is a selected build.
-            Dim looksLikeVersion = t.Length > 0 AndAlso
-                                   t <> "可以添加" AndAlso t <> "没有可用版本" AndAlso
-                                   Not t.Contains("获取中") AndAlso Not t.Contains("失败") AndAlso
-                                   Not t.Contains("个版本可选") AndAlso Not t.StartsWith("已安装") AndAlso
-                                   Not t.StartsWith("就绪")
-            If t.StartsWith("已安装") OrElse t.StartsWith("就绪") OrElse t.Contains("个版本可选") OrElse looksLikeVersion Then
-                tone = "SuccessBrush" : lit = 3 : label = If(looksLikeVersion, "已选", "就绪")
+            ' Order matters. The old code first checked "anything that is not a known
+            ' status word is a picked build version", so 「与 Fabric 不兼容」 and
+            ' 「请先选版本」 fell through to the selected branch and every locked row
+            ' showed three green bars and 「已选」. Only text that is NOT one of the
+            ' known states can be a picked build version number.
+            If t.Length = 0 OrElse t = "可以添加" OrElse t = "请先选版本" Then
+                tone = "NeutralBrush" : lit = 0 : label = "可添加"
+            ElseIf t.Contains("不兼容") Then
+                ' Compatible-locking, not an error: grey, no bars. This row cannot
+                ' be picked while another loader is selected.
+                tone = "NeutralBrush" : lit = 0 : label = "不可用"
             ElseIf t.Contains("获取中") Then
                 tone = "InfoBrush" : lit = 2 : label = "获取中"
-            ElseIf t.Contains("不兼容") Then
-                ' Compatible-locking, not an error: grey, no bars.
-                tone = "NeutralBrush" : lit = 0 : label = "不可用"
             ElseIf t.Contains("失败") OrElse t.Contains("没有可用") Then
                 tone = "DangerBrush" : lit = 1 : label = "失败"
+            ElseIf t.StartsWith("已安装") OrElse t.StartsWith("就绪") OrElse t.Contains("个版本可选") Then
+                tone = "SuccessBrush" : lit = 3 : label = "就绪"
             Else
-                tone = "NeutralBrush" : lit = 0 : label = "可添加"
+                ' A picked build shows just its version (e.g. "66.0.2").
+                tone = "SuccessBrush" : lit = 3 : label = "已选"
             End If
 
             For i = 0 To 2
@@ -4918,15 +4934,28 @@ Namespace Lodestone.UI
             ' location can exist yet refuse new files. Prove writability with a
             ' throwaway probe so the failure is reported here, with a path, rather
             ' than halfway through a multi-hundred-megabyte download.
-            Dim probe = IO.Path.Combine(root, ".lode-write-test")
+            ' Use a unique name per check: two launcher windows (or a security scanner
+            ' watching the folder) touching one fixed name could make Delete fail
+            ' and falsely mark a working directory as read-only. What matters is
+            ' whether WE can create and write a new file; failing to remove our own
+            ' probe afterwards is not a reason to refuse the directory.
+            Dim probe = IO.Path.Combine(root, ".lode-write-test-" & Guid.NewGuid().ToString("N").Substring(0, 8))
             Try
-                IO.File.WriteAllText(probe, "ok")
-                IO.File.Delete(probe)
+                Using fs = IO.File.Open(probe, IO.FileMode.CreateNew, IO.FileAccess.Write, IO.FileShare.None)
+                    Dim bytes = Text.Encoding.UTF8.GetBytes("ok")
+                    fs.Write(bytes, 0, bytes.Length)
+                    fs.Flush()
+                End Using
             Catch ex As UnauthorizedAccessException
                 Return DescribeUnwritableRoot(root, "目录存在但不可写")
             Catch ex As Exception
                 Return "游戏目录不可写：" & root & "（" & ex.Message & "）。" & Environment.NewLine &
                        "请到「设置 → 目录与身份」换一个目录，例如 D:\Minecraft。"
+            End Try
+            Try
+                IO.File.Delete(probe)
+            Catch
+                ' Cleanup is best-effort; the write above already proved writability.
             End Try
 
             Return Nothing
