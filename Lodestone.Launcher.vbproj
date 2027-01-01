@@ -103,6 +103,7 @@
     <Compile Include="src\UI\AssemblyInfo.vb" />
     <Compile Include="src\UI\DownloadsTextConverter.vb" />
     <Compile Include="src\UI\LauncherConfig.vb" />
+    <Compile Include="src\UI\Motion.vb" />
     <Compile Include="src\UI\PromptDialog.vb" />
     <Compile Include="src\UI\CrashDialog.vb" />
     <Compile Include="src\UI\MainWindow.xaml.vb">

@@ -80,6 +80,17 @@ try {
     $saveM.Invoke($c6, $null)
     $c7 = $loadM.Invoke($null, $null)
     Check "light theme reads back" ($themeProp.GetValue($c7, $null) -eq "Light") $themeProp.GetValue($c7, $null)
+    # 6) interface motion preference round-trips; default is on
+    $animProp = $cfgType.GetProperty("AnimateUi")
+    Check "motion default is on for an old config" ($animProp.GetValue($c7, $null) -eq $true) $animProp.GetValue($c7, $null)
+    $animProp.SetValue($c7, $false, $null)
+    $saveM.Invoke($c7, $null)
+    $c8 = $loadM.Invoke($null, $null)
+    Check "motion off reads back" ($animProp.GetValue($c8, $null) -eq $false) $animProp.GetValue($c8, $null)
+    $animProp.SetValue($c8, $true, $null)
+    $saveM.Invoke($c8, $null)
+    $c9 = $loadM.Invoke($null, $null)
+    Check "motion on reads back" ($animProp.GetValue($c9, $null) -eq $true) $animProp.GetValue($c9, $null)
 }
 finally {
     if ($backup -ne $null) {

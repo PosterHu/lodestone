@@ -1067,7 +1067,7 @@
                                                                VerticalAlignment="Center" Margin="5,0,0,0"
                                                                Foreground="{DynamicResource TextMutedBrush}" />
                                                 </StackPanel>
-                                                <TextBlock Grid.Column="3" Text="›" FontSize="14"
+                                                <TextBlock x:Name="TxtChevronForge" Grid.Column="3" Text="›" FontSize="14"
                                                            VerticalAlignment="Center" Margin="10,0,0,0"
                                                            Foreground="{DynamicResource TextMutedBrush}" />
                                             </Grid>
@@ -1118,7 +1118,7 @@
                                                                VerticalAlignment="Center" Margin="5,0,0,0"
                                                                Foreground="{DynamicResource TextMutedBrush}" />
                                                 </StackPanel>
-                                                <TextBlock Grid.Column="3" Text="›" FontSize="14"
+                                                <TextBlock x:Name="TxtChevronNeoForge" Grid.Column="3" Text="›" FontSize="14"
                                                            VerticalAlignment="Center" Margin="10,0,0,0"
                                                            Foreground="{DynamicResource TextMutedBrush}" />
                                             </Grid>
@@ -1169,7 +1169,7 @@
                                                                VerticalAlignment="Center" Margin="5,0,0,0"
                                                                Foreground="{DynamicResource TextMutedBrush}" />
                                                 </StackPanel>
-                                                <TextBlock Grid.Column="3" Text="›" FontSize="14"
+                                                <TextBlock x:Name="TxtChevronFabric" Grid.Column="3" Text="›" FontSize="14"
                                                            VerticalAlignment="Center" Margin="10,0,0,0"
                                                            Foreground="{DynamicResource TextMutedBrush}" />
                                             </Grid>
@@ -1220,7 +1220,7 @@
                                                                VerticalAlignment="Center" Margin="5,0,0,0"
                                                                Foreground="{DynamicResource TextMutedBrush}" />
                                                 </StackPanel>
-                                                <TextBlock Grid.Column="3" Text="›" FontSize="14"
+                                                <TextBlock x:Name="TxtChevronQuilt" Grid.Column="3" Text="›" FontSize="14"
                                                            VerticalAlignment="Center" Margin="10,0,0,0"
                                                            Foreground="{DynamicResource TextMutedBrush}" />
                                             </Grid>
@@ -1271,7 +1271,7 @@
                                                                VerticalAlignment="Center" Margin="5,0,0,0"
                                                                Foreground="{DynamicResource TextMutedBrush}" />
                                                 </StackPanel>
-                                                <TextBlock Grid.Column="3" Text="›" FontSize="14"
+                                                <TextBlock x:Name="TxtChevronOptiFine" Grid.Column="3" Text="›" FontSize="14"
                                                            VerticalAlignment="Center" Margin="10,0,0,0"
                                                            Foreground="{DynamicResource TextMutedBrush}" />
                                             </Grid>
@@ -1322,7 +1322,7 @@
                                                                VerticalAlignment="Center" Margin="5,0,0,0"
                                                                Foreground="{DynamicResource TextMutedBrush}" />
                                                 </StackPanel>
-                                                <TextBlock Grid.Column="3" Text="›" FontSize="14"
+                                                <TextBlock x:Name="TxtChevronLiteLoader" Grid.Column="3" Text="›" FontSize="14"
                                                            VerticalAlignment="Center" Margin="10,0,0,0"
                                                            Foreground="{DynamicResource TextMutedBrush}" />
                                             </Grid>
@@ -2198,6 +2198,11 @@
                                             <ComboBoxItem Content="深色" />
                                         </ComboBox>
                                         <TextBlock Text="切换后立即生效，并保存到配置文件。"
+                                                   Style="{StaticResource PclHint}" />
+                                        <CheckBox x:Name="ChkAnimateUi" Content="界面动效（淡入 / 滑入 / 箭头旋转）"
+                                                  Style="{StaticResource PclCheckBox}"
+                                                  IsChecked="True" Margin="0,10,0,0" />
+                                        <TextBlock Text="关闭后页面、抽屉与浮层立即切换，不做过渡动画。"
                                                    Style="{StaticResource PclHint}" />
                                     </StackPanel>
                                 </StackPanel>

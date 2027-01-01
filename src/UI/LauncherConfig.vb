@@ -36,6 +36,11 @@ Namespace Lodestone.UI
 
         ''' <summary>UI theme: "Light" (default, PCL2 look) or "Dark".</summary>
         Public Property Theme As String = "Light"
+        ''' <summary>
+        ''' Interface motion: fade/slide entrances for pages, drawers and overlays.
+        ''' On by default; turning it off makes every switch instant.
+        ''' </summary>
+        Public Property AnimateUi As Boolean = True
 
         ''' <summary>
         ''' Download a missing Java runtime automatically. Moved out of the launch
@@ -91,6 +96,7 @@ Namespace Lodestone.UI
                 ' Absent key keeps the default (True) so configs written before
                 ' this setting existed do not silently stop fetching Java.
                 cfg.AutoDownloadJava = ReadBool(node, "autoDownloadJava", cfg.AutoDownloadJava)
+                cfg.AnimateUi = ReadBool(node, "animateUi", cfg.AnimateUi)
 
                 ' Only a saved value overrides the environment route. Reading an
                 ' absent or empty key must not blank out an id the env provided.
@@ -148,6 +154,7 @@ Namespace Lodestone.UI
                 node("accessibilityOff") = AccessibilityOff
                 node("theme") = If(Theme, "Light")
                 node("autoDownloadJava") = AutoDownloadJava
+                node("animateUi") = AnimateUi
                 ' Always written, including empty: clearing the box has to persist,
                 ' otherwise deleting a bad id silently keeps it. Load() ignores an
                 ' empty value, so the environment route still applies.

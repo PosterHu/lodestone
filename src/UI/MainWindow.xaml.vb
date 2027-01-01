@@ -146,6 +146,8 @@ Namespace Lodestone.UI
             AddHandler BtnClearLog.Click, AddressOf OnClearLogClick
             AddHandler BtnAutoScroll.Click, AddressOf OnToggleAutoScrollClick
             AddHandler ComboTheme.SelectionChanged, AddressOf OnThemeChanged
+            AddHandler ChkAnimateUi.Checked, AddressOf OnAnimateUiChanged
+            AddHandler ChkAnimateUi.Unchecked, AddressOf OnAnimateUiChanged
             AddHandler BtnEntryPackImport.Click, AddressOf OnEntryPackImportClick
             AddHandler BtnEntryPackExport.Click, AddressOf OnEntryPackExportClick
             AddHandler BtnEntryModSearch.Click, AddressOf OnEntryModSearchClick
@@ -288,6 +290,8 @@ Namespace Lodestone.UI
             ChkAccessibilityOff.IsChecked = _config.AccessibilityOff
             If ChkAutoJavaSetting IsNot Nothing Then ChkAutoJavaSetting.IsChecked = _config.AutoDownloadJava
             ApplyTheme(_config.Theme)
+            Motion.Enabled = _config.AnimateUi
+            If ChkAnimateUi IsNot Nothing Then ChkAnimateUi.IsChecked = _config.AnimateUi
 
             ' A saved id wins over whatever the environment supplied, because the
             ' user typed it in this window on purpose. An empty saved value leaves
@@ -1269,13 +1273,21 @@ Namespace Lodestone.UI
         ''' </summary>
         Private Sub ShowAccountPage()
             ShowPage(PageMore)
-            MoreTabs.SelectedItem = TabAccount
+            SetTitlePage("更多")
+            ' ShowMoreTab toggles the visible PanelTabLog / PanelTabAccount and keeps
+            ' the hidden MoreTabs compat control in step. Setting MoreTabs.SelectedItem
+            ' alone left PanelTabLog visible, so "账号管理" landed on the log panel.
+            ShowMoreTab("account")
         End Sub
 
         Private Sub ShowPage(page As Grid)
+            Dim wasVisible = (page.Visibility = Visibility.Visible)
             For Each g In {PageLaunch, PageDownload, PageMore, PageSettings, PageVersionSettings}
                 g.Visibility = If(Object.ReferenceEquals(g, page), Visibility.Visible, Visibility.Collapsed)
             Next
+            ' Only animate an actual page change; re-clicking the active rail entry
+            ' must not replay the entrance every time.
+            If Not wasVisible Then Motion.AnimateIn(page, 0, 10, 180)
 
             If Object.ReferenceEquals(page, PageDownload) Then
                 HighlightRail(BtnNavDownload)
@@ -1322,6 +1334,25 @@ Namespace Lodestone.UI
             _config.Save()
             ApplyTheme(name)
         End Sub
+        ''' <summary>
+        ''' "界面动效" checkbox: applies immediately (so the user can feel the
+        ''' difference on the next click) and is persisted on 保存设置 like every
+        ''' other setting.
+        ''' </summary>
+        Private Sub OnAnimateUiChanged(sender As Object, e As RoutedEventArgs)
+            If _config Is Nothing Then Return
+            Dim enabled = ChkAnimateUi IsNot Nothing AndAlso ChkAnimateUi.IsChecked = True
+            _config.AnimateUi = enabled
+            Motion.Enabled = enabled
+            If Not enabled Then
+                ' Cancel anything mid-flight so the UI snaps to its resting state.
+                Motion.Reset(PageLaunch) : Motion.Reset(PageDownload) : Motion.Reset(PageMore)
+                Motion.Reset(PageSettings) : Motion.Reset(PageVersionSettings)
+                Motion.Reset(PanelModDetail) : Motion.Reset(ModBrowseGrid)
+                Motion.Reset(PanelCommandPalette) : Motion.Reset(PanelLogDrawer)
+                Motion.Reset(PanelOverlay) : Motion.Reset(PanelToast)
+            End If
+        End Sub
 
         ' ------------------------------------------------------------------
         ' more-page entry cards: jump to the existing feature, never reimplement
@@ -1330,20 +1361,23 @@ Namespace Lodestone.UI
         Private Sub OnEntryPackImportClick(sender As Object, e As RoutedEventArgs)
             ShowPage(PageDownload)
             SetTitlePage("下载")
-            DownloadTabs.SelectedIndex = 2  ' 整合包
+            ' DownloadTabs is the hidden legacy TabControl; setting its index does
+            ' not change which PanelDl* grid is visible. Route through the visible
+            ' sub-navigation instead so the card actually lands on 整合包.
+            ShowDownloadSection("pack")
         End Sub
 
         Private Sub OnEntryPackExportClick(sender As Object, e As RoutedEventArgs)
             ShowPage(PageDownload)
             SetTitlePage("下载")
-            DownloadTabs.SelectedIndex = 2  ' 整合包
+            ShowDownloadSection("pack")
             OnExportPackClick(sender, e)
         End Sub
 
         Private Sub OnEntryModSearchClick(sender As Object, e As RoutedEventArgs)
             ShowPage(PageDownload)
             SetTitlePage("下载")
-            DownloadTabs.SelectedIndex = 1  ' 模组
+            ShowDownloadSection("mod")
         End Sub
 
         Private Sub OnEntryAboutClick(sender As Object, e As RoutedEventArgs)
@@ -1799,6 +1833,9 @@ Namespace Lodestone.UI
             End If
             If ChkAutoJavaSetting IsNot Nothing Then
                 _config.AutoDownloadJava = ChkAutoJavaSetting.IsChecked = True
+            End If
+            If ChkAnimateUi IsNot Nothing Then
+                _config.AnimateUi = ChkAnimateUi.IsChecked = True
             End If
         End Sub
 
@@ -2548,7 +2585,10 @@ Namespace Lodestone.UI
                 _modHits.Clear()
                 ' A fresh search shows the card list again, not the old mod's detail.
                 If PanelModDetail IsNot Nothing Then PanelModDetail.Visibility = Visibility.Collapsed
-                If ModBrowseGrid IsNot Nothing Then ModBrowseGrid.Visibility = Visibility.Visible
+                If ModBrowseGrid IsNot Nothing AndAlso ModBrowseGrid.Visibility <> Visibility.Visible Then
+                    ModBrowseGrid.Visibility = Visibility.Visible
+                    Motion.AnimateIn(ModBrowseGrid, 0, 8, 160)
+                End If
                 _modPickedVersion = Nothing
             End If
             RunModSearch(reset)
@@ -2636,10 +2676,14 @@ Namespace Lodestone.UI
             ' routes it there, so there is exactly one UI for installing a version.
             Dim effective = If(section = "loader", "vanilla", section)
 
+            Dim shownPanel As Grid = If(effective = "vanilla", PanelDlVanilla,
+                                       If(effective = "mod", PanelDlMod, PanelDlPack))
+            Dim wasShown = (shownPanel.Visibility = Visibility.Visible)
             PanelDlLoader.Visibility = Visibility.Collapsed
             PanelDlVanilla.Visibility = If(effective = "vanilla", Visibility.Visible, Visibility.Collapsed)
             PanelDlMod.Visibility = If(effective = "mod", Visibility.Visible, Visibility.Collapsed)
             PanelDlPack.Visibility = If(effective = "pack", Visibility.Visible, Visibility.Collapsed)
+            If Not wasShown Then Motion.AnimateIn(shownPanel, 0, 8, 160)
 
             BtnSubLoader.Tag = If(section = "loader", "on", Nothing)
             BtnSubVanilla.Tag = If(effective = "vanilla" AndAlso section <> "loader", "on", Nothing)
@@ -2762,6 +2806,7 @@ Namespace Lodestone.UI
                    If(tone = "err", "DangerBrush",
                       If(tone = "warn", "WarnBrush", "TextPrimaryBrush"))))
             PanelToast.Visibility = Visibility.Visible
+            Motion.AnimateIn(PanelToast, 0, 8, 160)
 
             If _toastTimer Is Nothing Then
                 _toastTimer = New System.Windows.Threading.DispatcherTimer()
@@ -2770,6 +2815,7 @@ Namespace Lodestone.UI
                                                  _toastTimer.Stop()
                                                  If PanelToast IsNot Nothing Then
                                                      PanelToast.Visibility = Visibility.Collapsed
+                                                     Motion.Reset(PanelToast)
                                                  End If
                                              End Sub
             End If
@@ -2829,7 +2875,12 @@ Namespace Lodestone.UI
             If show Then
                 TxtCommandQuery.Text = ""
                 RenderCommands()
+                Motion.AnimateIn(PanelOverlay, 0, 0, 140)
+                Motion.AnimateIn(PanelCommandPalette, 0, -8, 150)
                 TxtCommandQuery.Focus()
+            Else
+                Motion.Reset(PanelCommandPalette)
+                Motion.Reset(PanelOverlay)
             End If
         End Sub
 
@@ -2875,16 +2926,33 @@ Namespace Lodestone.UI
             If PanelLogDrawer Is Nothing Then Return
             PanelLogDrawer.Visibility = If(show, Visibility.Visible, Visibility.Collapsed)
             PanelOverlay.Visibility = If(show, Visibility.Visible, Visibility.Collapsed)
-            If show AndAlso DrawerLogBox IsNot Nothing AndAlso LogBox IsNot Nothing Then
-                DrawerLogBox.Text = LogBox.Text
-                DrawerLogBox.ScrollToEnd()
+            If show Then
+                Motion.AnimateIn(PanelOverlay, 0, 0, 140)
+                ' Slide in from the right edge.
+                Motion.AnimateIn(PanelLogDrawer, 28, 0, 180)
+                If DrawerLogBox IsNot Nothing AndAlso LogBox IsNot Nothing Then
+                    DrawerLogBox.Text = LogBox.Text
+                    DrawerLogBox.ScrollToEnd()
+                End If
+            Else
+                Motion.Reset(PanelLogDrawer)
+                Motion.Reset(PanelOverlay)
             End If
         End Sub
 
         Private Sub CloseOverlays()
-            If PanelCommandPalette IsNot Nothing Then PanelCommandPalette.Visibility = Visibility.Collapsed
-            If PanelLogDrawer IsNot Nothing Then PanelLogDrawer.Visibility = Visibility.Collapsed
-            If PanelOverlay IsNot Nothing Then PanelOverlay.Visibility = Visibility.Collapsed
+            If PanelCommandPalette IsNot Nothing Then
+                PanelCommandPalette.Visibility = Visibility.Collapsed
+                Motion.Reset(PanelCommandPalette)
+            End If
+            If PanelLogDrawer IsNot Nothing Then
+                PanelLogDrawer.Visibility = Visibility.Collapsed
+                Motion.Reset(PanelLogDrawer)
+            End If
+            If PanelOverlay IsNot Nothing Then
+                PanelOverlay.Visibility = Visibility.Collapsed
+                Motion.Reset(PanelOverlay)
+            End If
         End Sub
 
         ''' <summary>Ctrl+K opens the palette; Esc closes whatever overlay is open.</summary>
@@ -3105,6 +3173,7 @@ Namespace Lodestone.UI
             ' browse grid, not just the ListBox, or both draw on top of each other.
             If ModBrowseGrid IsNot Nothing Then ModBrowseGrid.Visibility = Visibility.Collapsed
             PanelModDetail.Visibility = Visibility.Visible
+            Motion.AnimateIn(PanelModDetail, 0, 10, 180)
             ' Full-page detail like PCL2: the search box and its counters step aside.
             If ModSearchHeader IsNot Nothing Then ModSearchHeader.Visibility = Visibility.Collapsed
             TxtModDetailStatus.Text = ""
@@ -3850,7 +3919,10 @@ Namespace Lodestone.UI
 
         Private Sub OnModDetailBackClick(sender As Object, e As RoutedEventArgs)
             PanelModDetail.Visibility = Visibility.Collapsed
-            If ModBrowseGrid IsNot Nothing Then ModBrowseGrid.Visibility = Visibility.Visible
+            If ModBrowseGrid IsNot Nothing Then
+                ModBrowseGrid.Visibility = Visibility.Visible
+                Motion.AnimateIn(ModBrowseGrid, 0, 8, 160)
+            End If
             ' The detail page is full-page: bring the search form and counters back.
             If ModSearchHeader IsNot Nothing Then ModSearchHeader.Visibility = Visibility.Visible
             ModList.SelectedItem = Nothing
@@ -4455,7 +4527,7 @@ Namespace Lodestone.UI
             For Each k In {LoaderKind.Forge, LoaderKind.NeoForge, LoaderKind.Fabric,
                            LoaderKind.Quilt, LoaderKind.OptiFine, LoaderKind.LiteLoader}
                 Dim d = LoaderDrawer(k)
-                If d IsNot Nothing Then d.Visibility = Visibility.Collapsed
+                If d IsNot Nothing Then HideLoaderDrawer(d)
                 Dim row = LoaderRowButton(k)
                 If row IsNot Nothing Then row.Tag = If(k = build.Kind, "on", "")
                 If k = build.Kind Then
@@ -4595,6 +4667,61 @@ Namespace Lodestone.UI
         ''' closes. Called when the Minecraft version changes, because builds from
         ''' the old version are no longer valid.
         ''' </summary>
+        ''' <summary>
+        ''' Show a loader's inline drawer with a short drop-in; the element is made
+        ''' visible first so IsLoaded/measurement are valid for the animation.
+        ''' </summary>
+        Private Sub ShowLoaderDrawer(drawer As Border)
+            If drawer Is Nothing Then Return
+            Dim wasVisible = (drawer.Visibility = Visibility.Visible)
+            drawer.Visibility = Visibility.Visible
+            If Not wasVisible Then Motion.AnimateIn(drawer, 0, -6, 150)
+            RotateLoaderChevron(drawer, True)
+        End Sub
+
+        Private Sub HideLoaderDrawer(drawer As Border)
+            If drawer Is Nothing Then Return
+            drawer.Visibility = Visibility.Collapsed
+            Motion.Reset(drawer)
+            RotateLoaderChevron(drawer, False)
+        End Sub
+
+        ''' <summary>The "›" chevron on a loader row turns 90° down while its drawer is open.</summary>
+        Private Sub RotateLoaderChevron(drawer As Border, expanded As Boolean)
+            If drawer Is Nothing Then Return
+            Dim chev As TextBlock = Nothing
+            If Object.ReferenceEquals(drawer, LoaderDrawerForge) Then
+                chev = TxtChevronForge
+            ElseIf Object.ReferenceEquals(drawer, LoaderDrawerNeoForge) Then
+                chev = TxtChevronNeoForge
+            ElseIf Object.ReferenceEquals(drawer, LoaderDrawerFabric) Then
+                chev = TxtChevronFabric
+            ElseIf Object.ReferenceEquals(drawer, LoaderDrawerQuilt) Then
+                chev = TxtChevronQuilt
+            ElseIf Object.ReferenceEquals(drawer, LoaderDrawerOptiFine) Then
+                chev = TxtChevronOptiFine
+            ElseIf Object.ReferenceEquals(drawer, LoaderDrawerLiteLoader) Then
+                chev = TxtChevronLiteLoader
+            End If
+            If chev Is Nothing Then Return
+            Dim rot = TryCast(chev.RenderTransform, System.Windows.Media.RotateTransform)
+            If rot Is Nothing Then
+                rot = New System.Windows.Media.RotateTransform()
+                chev.RenderTransform = rot
+                chev.RenderTransformOrigin = New Point(0.5, 0.5)
+            End If
+            Dim target = If(expanded, 90.0, 0.0)
+            If Motion.Enabled AndAlso chev.IsLoaded Then
+                rot.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty,
+                    New System.Windows.Media.Animation.DoubleAnimation(rot.Angle, target,
+                        New Duration(TimeSpan.FromMilliseconds(150))) With {
+                            .EasingFunction = New System.Windows.Media.Animation.CubicEase With {
+                                .EasingMode = System.Windows.Media.Animation.EasingMode.EaseOut}})
+            Else
+                rot.BeginAnimation(System.Windows.Media.RotateTransform.AngleProperty, Nothing)
+                rot.Angle = target
+            End If
+        End Sub
         Private Sub ResetLoaderStates()
             _loaderPickedBuild = Nothing
             _loaderRowKind = LoaderKind.Vanilla
@@ -4607,7 +4734,7 @@ Namespace Lodestone.UI
             For Each k In {LoaderKind.Forge, LoaderKind.NeoForge, LoaderKind.Fabric,
                            LoaderKind.Quilt, LoaderKind.OptiFine, LoaderKind.LiteLoader}
                 Dim d = LoaderDrawer(k)
-                If d IsNot Nothing Then d.Visibility = Visibility.Collapsed
+                If d IsNot Nothing Then HideLoaderDrawer(d)
                 Dim row = LoaderRowButton(k)
                 If row IsNot Nothing Then row.Tag = ""
                 SetLoaderState(k, "可以添加")
@@ -4626,7 +4753,7 @@ Namespace Lodestone.UI
 
             Dim drawer = LoaderDrawer(kind)
             If drawer IsNot Nothing AndAlso drawer.Visibility = Visibility.Visible Then
-                drawer.Visibility = Visibility.Collapsed
+                HideLoaderDrawer(drawer)
                 If _loaderRowKind = kind Then _loaderRowKind = LoaderKind.Vanilla
                 Return
             End If
@@ -4648,7 +4775,7 @@ Namespace Lodestone.UI
             For Each k In {LoaderKind.Forge, LoaderKind.NeoForge, LoaderKind.Fabric,
                            LoaderKind.Quilt, LoaderKind.OptiFine, LoaderKind.LiteLoader}
                 Dim other = LoaderDrawer(k)
-                If other IsNot Nothing Then other.Visibility = Visibility.Collapsed
+                If other IsNot Nothing AndAlso k <> kind Then HideLoaderDrawer(other)
             Next
             _loaderRowKind = kind
             TxtLoaderStatus.Text = "正在获取 " & kind.ToString() & " 可用版本…"
@@ -4657,7 +4784,7 @@ Namespace Lodestone.UI
             If _loaderBuilds.ContainsKey(kind) Then
                 FillLoaderDrawer(kind, _loaderBuilds(kind))
                 SetLoaderState(kind, _loaderBuilds(kind).Count & " 个版本可选")
-                drawer.Visibility = Visibility.Visible
+                ShowLoaderDrawer(drawer)
                 TxtLoaderStatus.Text = kind.ToString() & " 有 " & _loaderBuilds(kind).Count & " 个版本，点一个即可选中。"
                 Return
             End If
@@ -4673,7 +4800,7 @@ Namespace Lodestone.UI
             ' Show the drawer at once with a placeholder, so the click visibly does
             ' something while the request is still running. The reply fills it in.
             FillLoaderDrawerWaiting(kind)
-            drawer.Visibility = Visibility.Visible
+            ShowLoaderDrawer(drawer)
             SetLoaderState(kind, "获取中……")
         End Sub
 
@@ -4717,7 +4844,7 @@ Namespace Lodestone.UI
                 Dim row = LoaderRowButton(k)
                 If row IsNot Nothing Then row.Tag = ""
                 Dim d = LoaderDrawer(k)
-                If d IsNot Nothing Then d.Visibility = Visibility.Collapsed
+                If d IsNot Nothing Then HideLoaderDrawer(d)
             Next
             UpdateLoaderSelText()
             TxtLoaderStatus.Text = "已清除加载器选择，将只安装原版。"

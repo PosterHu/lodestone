@@ -198,6 +198,15 @@
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}" />
                         </Trigger>
+                        <!-- The code-behind comment says the active rail entry is painted
+                             from Tag="on", but the template never had this trigger: every
+                             top-nav entry looked identical (no teal underline, grey text).
+                             Added here so the active page is actually visible, and the
+                             underline can fade/scale in when HighlightRail runs. -->
+                        <Trigger Property="Tag" Value="on">
+                            <Setter Property="Foreground" Value="{DynamicResource AccentBrush}" />
+                            <Setter TargetName="Underline" Property="Background" Value="{DynamicResource AccentBrush}" />
+                        </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>
             </Setter.Value>
